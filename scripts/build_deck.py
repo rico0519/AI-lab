@@ -9,7 +9,7 @@ from pathlib import Path
 
 from pptx import Presentation
 from pptx.dml.color import RGBColor
-from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
+from pptx.enum.shapes import MSO_CONNECTOR
 from pptx.enum.text import PP_ALIGN
 from pptx.oxml.xmlchemy import OxmlElement
 from pptx.util import Inches, Pt
@@ -73,14 +73,6 @@ def line(slide, x1, y1, x2, y2, ink=RULE, thickness=0.7):
     return shape
 
 
-def bar(slide, x, y, w, h, ink):
-    shape = slide.shapes.add_shape(MSO_SHAPE.RECTANGLE, Inches(x), Inches(y), Inches(w), Inches(h))
-    shape.fill.solid()
-    shape.fill.fore_color.rgb = color(ink)
-    shape.line.fill.background()
-    remove_theme_effects(shape)
-
-
 def slide(deck, chapter, footer):
     page = deck.slides.add_slide(deck.slide_layouts[6])
     page.background.fill.solid()
@@ -109,8 +101,8 @@ def paragraph(slide, value, x, y, w, h=0.92, size=16, ink=INK):
     text(slide, value, x, y, w, h, size, ink)
 
 
-def waveform(slide, filepath, duration, start, end):
-    # Display the RMS envelope of the shipped demo recording, with the cited range on the same axis.
+def waveform(slide, filepath, duration, start, end, x, y, w):
+    """Show where the result sits in the actual demo recording."""
     pcm = subprocess.run(
         ["ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error", "-i", str(filepath),
          "-ar", "16000", "-ac", "1", "-f", "s16le", "pipe:1"],
@@ -118,501 +110,377 @@ def waveform(slide, filepath, duration, start, end):
     ).stdout
     samples = array("h")
     samples.frombytes(pcm)
-    bins = 176
+    bins = 100
     levels = []
     for index in range(bins):
         group = samples[index * len(samples) // bins:(index + 1) * len(samples) // bins]
         levels.append(math.sqrt(sum(sample * sample for sample in group) / len(group)))
     maximum = max(levels)
-    center = 5.62
     for index, rms in enumerate(levels):
         time = duration * (index + 0.5) / bins
-        x = LEFT + (RIGHT - LEFT) * time / duration
-        height = max(.018, .60 * (rms / maximum))
+        point = x + w * time / duration
+        height = max(.014, .42 * rms / maximum)
         ink = ACCENT if start <= time <= end else MAIN
-        line(slide, x, center - height / 2, x, center + height / 2, ink, 1.35)
-    line(slide, LEFT, 6.04, RIGHT, 6.04)
-    for time in (0, 15, 30, 45, 60):
-        x = LEFT + (RIGHT - LEFT) * time / duration
-        line(slide, x, 6.04, x, 6.14)
-        text(slide, f"{time} s", min(x, RIGHT - .42), 6.21, .54, .28, 9.5, MUTED)
-    for time in (start, end):
-        x = LEFT + (RIGHT - LEFT) * time / duration
-        line(slide, x, 5.22, x, 6.04, ACCENT, .85)
-    text(slide, "第 06 週示範音檔的音量隨時間變化。磚紅範圍是此題引用的原音。",
-         LEFT, 6.64, 10.65, .25, 10.5, MUTED)
+        line(slide, point, y - height / 2, point, y + height / 2, ink, 1.25)
+    axis_y = y + .29
+    line(slide, x, axis_y, x + w, axis_y, RULE)
+    for moment in (start, end):
+        point = x + w * moment / duration
+        line(slide, point, y - .24, point, axis_y, ACCENT)
+    text(slide, "00:00", x, axis_y + .10, .67, .24, 10, MUTED)
+    text(slide, "錄音結束", x + w - .74, axis_y + .10, .74, .24, 10, MUTED, align=PP_ALIGN.RIGHT)
 
 
-def cover(deck, lecture, clip):
-    page = slide(deck, "", "神經網路與應用 · 個人期末專題")
-    label(page, "神經網路與應用  /  個人期末專題", LEFT, .55, 6)
-    line(page, LEFT, 1.04, RIGHT, 1.04, MAIN)
-    title(page, "回聲課堂", y=1.38, w=7.75, h=1.30, size=71)
-    text(page, "從自然語言問題找到\n老師講解的原音位置", LEFT + .025, 2.91, 7.1, 1.35, 29,
-         MAIN, font=SERIF, bold=True, leading=1.25)
-    text(page, "給每週用課堂錄音補筆記或複習的學生", LEFT + .025, 4.41, 7.0, .38, 16, MUTED)
-    label(page, "第 06 週 · 過擬合與正則化", 8.59, 2.28, 3.9)
-    text(page, f"00:{clip['start_ms']/1000:06.3f}", 8.51, 2.81, 4.1, .93, 48, ACCENT, bold=True)
-    text(page, "Dropout 示範的播放起點", 8.61, 3.89, 3.96, .32, 13, MUTED)
-    waveform(page, ROOT / "demo" / lecture["file"], lecture["duration_ms"] / 1000,
-             clip["start_ms"] / 1000, clip["end_ms"] / 1000)
+def cover(deck):
+    page = slide(deck, "神經網路與應用  /  個人期末專題", "課堂錄音搜尋")
+    line(page, LEFT, 1.05, RIGHT, 1.05, MAIN)
+    title(page, "回聲課堂", y=1.49, w=8.9, h=1.18, size=68)
+    text(page, "問一句話，找到老師\n解釋那個觀念的原音", LEFT + .03, 2.94, 8.1, 1.50,
+         33, MAIN, font=SERIF, bold=True)
+    paragraph(page, "給每週用課堂錄音補筆記或複習的學生。", LEFT + .04, 4.86, 8.3, .56, 19, MUTED)
+    label(page, "學生會怎麼用", 9.22, 3.18, 3.29, ACCENT)
+    line(page, 9.22, 3.62, RIGHT, 3.62, RULE)
+    paragraph(page, "打問題\n看老師說過的那段文字\n點一下，聽那段錄音",
+              9.22, 3.88, 3.17, 1.33, 15)
     notes(page, "0:20  開場",
-          "回聲課堂的任務是把一個複習問題對到課堂的原音。例如我想查 Dropout 推論時是否啟用，投影片上的磚紅區就是可以點回去聽的那段。下方波形由自編合成音檔計算，時間取自示範的參考逐字稿。")
+          "當同學記得老師說過一個觀念，但忘記在哪一堂，會打開好幾份錄音逐段找。回聲課堂把這個問題變成搜尋。你打一句話，看到老師說過的片段，點一下便能聽到那段原音。")
+
+
+def contents(deck):
+    page = slide(deck, "報告順序", "六個問題")
+    title(page, "目錄", y=1.20, w=4.26, size=53)
+    paragraph(page, "先看學生遇到的問題和我的設計，再看兩個畫面怎麼用、系統怎麼做。",
+              LEFT, 2.70, 4.40, 1.43, 19, MUTED)
+    text(page, "放映時可點選章節名稱跳頁。", LEFT, 4.36, 4.39, .42, 13, MUTED)
+    chapters = (
+        ("需求", "誰每週需要回聽，哪一步最麻煩？", "03", 3),
+        ("創意", "為什麼讓逐字稿可以直接播放？", "04", 4),
+        ("示範", "學生怎麼查，誰來整理和發布？", "05–06", 5),
+        ("實作", "前端、後端和 AI 分別做什麼？", "07–09", 7),
+        ("驗證", "找到的片段真的是老師的講解嗎？", "10", 10),
+        ("落地", "要在一堂真正的課上使用，還缺什麼？", "11", 11),
+    )
+    links = []
+    line(page, 5.38, 1.40, RIGHT, 1.40, MAIN)
+    for i, (chapter, description, pages, target) in enumerate(chapters, 1):
+        y = 1.55 + .77 * (i - 1)
+        text(page, str(i).zfill(2), 5.39, y + .018, .45, .40, 12, ACCENT, bold=True)
+        heading = text(page, chapter, 6.05, y, 1.22, .47, 17, MAIN, bold=True)
+        text(page, description, 7.37, y + .029, 4.03, .52, 13.3, INK)
+        number = text(page, pages, 11.50, y + .046, 1.11, .39, 11, MUTED, align=PP_ALIGN.RIGHT)
+        links.extend(((heading, target), (number, target)))
+        line(page, 5.38, y + .58, RIGHT, y + .58, FAINT)
+    notes(page, "0:20  報告路線",
+          "按老師的六個問題走。前半先講問題和點子，再給大家看學生怎麼查、整理者怎麼上傳和發布。後半用同一份錄音說明前後端，最後用一個成功和一個失敗片段檢查這個設計。")
+    return links
 
 
 def audience(deck):
-    page = slide(deck, "01  /  WHO　服務對象與痛點", "需求")
-    title(page, "學生每週回聽補筆記，\n最費工的是找出講解的起點", w=7.1, size=32)
-    label(page, "具體使用者", LEFT, 2.55)
-    paragraph(page, "同一門課裡，習慣用錄音補筆記、訂正或複習的學生。第一位試用者可以是自己或已有固定回聽習慣的同學。",
-              LEFT, 2.96, 6.54, 1.05, 17)
-    line(page, LEFT, 4.19, 7.12, 4.19, MAIN)
+    page = slide(deck, "01  /  需求", "服務對象與每週任務")
+    title(page, "回聽課堂錄音時，學生知道要找什麼，卻不知道在哪一堂", size=28.5)
+    paragraph(page, "對象是同一門課裡，每週借助錄音補筆記、訂正或複習的學生。",
+              LEFT, 1.80, 11.8, .50, 18, MUTED)
+    line(page, LEFT, 2.64, 6.25, 2.64, MAIN)
+    milestones = (
+        ("課後", "每週存下錄音，筆記通常只留重點。"),
+        ("下次複習", "想確認 Dropout 在預測時是否還要開。"),
+        ("現在的做法", "猜是哪一堂，打開幾個檔案，來回拖進度條。"),
+    )
+    for i, (step, detail) in enumerate(milestones):
+        y = 2.85 + i * .91
+        text(page, step, LEFT, y, 1.70, .48, 15.5, MAIN, bold=True)
+        text(page, detail, 2.52, y, 3.73, .71, 14.6, INK)
+        line(page, LEFT, y + .67, 6.25, y + .67, FAINT)
+    line(page, 6.94, 2.64, 6.94, 5.73)
+    label(page, "複習情境示例", 7.50, 2.74, ink=ACCENT)
+    text(page, "「我記得老師講過。\n我想回去聽他怎麼解釋。」", 7.42, 3.24, 5.16, 1.27,
+         24, MAIN, font=SERIF, bold=True)
+    paragraph(page, "找得到講解，就可以核對自己的筆記，再聽老師舉的例子。",
+              7.50, 4.84, 4.91, .88, 16)
+    text(page, "需求確認可從一個真實例子開始。詢問有回聽習慣的同學，最近一次想找哪段、目前怎麼找。",
+         LEFT, 6.45, 11.87, .43, 13.3, MUTED)
+    notes(page, "0:50  問題與對象",
+          "我選的是一門有固定提供錄音的課。具體的學生可能在補課堂筆記或複習時，想核對 Dropout 的用法。即使大概記得老師解釋過，仍要找哪一堂和哪一段。這頁是使用情境示例。上台前請用你或同學實際遇到過的例子確認需求，記下他想找的觀念和原本的找法。")
+
+
+def idea(deck):
+    page = slide(deck, "02  /  創意", "為什麼做成這個系統")
+    title(page, "把每段逐字稿做成一條可以直接回聽的引用", y=1.02, size=35)
+    paragraph(page, "錄音轉成文字後，每個搜尋結果都連著講次、原文和可以直接播放的位置。",
+              LEFT, 1.98, 11.88, .51, 18, MUTED)
+    line(page, LEFT, 2.83, RIGHT, 2.83, MAIN)
+    labels = (
+        ("哪一堂", "第 06 週", .72, 2.62),
+        ("老師說了什麼", "「推論時切換成評估模式，\n關閉隨機遮罩。」", 4.06, 4.52),
+        ("從哪裡聽", "播放 00:31–00:41", 9.10, 3.45),
+    )
+    for label_value, value, x, w in labels:
+        label(page, label_value, x, 3.05, w, ACCENT)
+        text(page, value, x, 3.51, w, .90, 20, MAIN, font=SERIF, bold=True, leading=1.27)
+    line(page, LEFT, 4.61, RIGHT, 4.61, RULE)
+    text(page, "為何需要這個設計", LEFT, 4.98, 2.98, .38, 16, MAIN, bold=True)
+    paragraph(page, "ChatGPT 等工具可以解釋概念。這個點子把每週錄音和校訂後的文字整理在同一門課，學生下次複習時還能繼續查，並直接核對原音。",
+              4.06, 4.96, 8.51, .98, 16)
+    label(page, "整個使用流程", LEFT, 6.14, 2.4, ACCENT)
+    text(page, "整理者上傳錄音  →  系統轉錄  →  整理者校對並發布  →  學生搜尋和回聽",
+         LEFT, 6.49, 11.86, .39, 14.5, MAIN, bold=True)
+    notes(page, "1:35  說清楚設計與創新",
+          "把這頁當成整場的主張。學生查的是老師在這門課的講法。ChatGPT 可以幫忙解釋 Dropout，也能在取得適當資料時協助找內容。這個專題把課程材料持續整理成可複用的資料。每次看見搜尋結果都能知道出自哪一堂、引用原句、按下去到哪裡開始聽。過幾天有新錄音可以加進來，術語打錯可以校訂，定位仍指向同一段。這樣學生回到課上講過的內容，能把自己的筆記和原音對上。創意是這個有來源、可校訂和可播放的使用方式。")
+
+
+def student(deck, lecture, clip):
+    page = slide(deck, "03  /  操作示範", "學生如何查和聽")
+    title(page, "學生只要選課、提問，再點一下播放", y=.97, size=35)
+    text(page, "錄音已發布後，從「課堂搜尋」開始。", LEFT, 1.78, 11.88, .32, 13.8, MUTED)
     steps = (
-        ("01", "每週累積", "依各週存放錄音，筆記只寫術語。"),
-        ("02", "複習卡住", "記得老師解釋過，忘了在哪一堂。"),
-        ("03", "反覆試聽", "打開數個檔案，拖進度條確認位置。"),
+        ("選", "開「課堂搜尋」，選神經網路與應用。"),
+        ("問", "輸入「Dropout 在預測時也要開嗎？」"),
+        ("聽", "點搜尋結果的播放時間，可以查看完整逐字稿。"),
     )
-    for i, (index, head, body) in enumerate(steps):
-        y = 4.43 + i * .63
-        text(page, index, LEFT, y + .015, .41, .35, 12, ACCENT, bold=True)
-        text(page, head, 1.30, y, 1.38, .36, 15, MAIN, bold=True)
-        text(page, body, 2.84, y + .018, 4.3, .37, 14.5, INK)
-        line(page, LEFT, y + .44, 7.12, y + .44, FAINT)
-    line(page, 7.68, 2.33, 7.68, 6.36, RULE)
-    label(page, "複習情境示例", 8.09, 2.57, ink=ACCENT)
-    text(page, "「我記得老師用\n考卷打比方。\n這是哪一堂？」", 8.00, 3.02, 4.60, 1.96, 26, MAIN,
-         font=SERIF, bold=True, leading=1.38)
-    paragraph(page, "試用時記下學生最近的一次回聽、原做法和找到原音所需時間。",
-              8.08, 5.46, 4.36, .81, 15, MUTED)
-    notes(page, "0:45  說明使用者與日常需求",
-          "對象先縮到同一門課中、已經有回聽習慣的同學。每週累積的檔案會讓找位置變成反覆的工作。例子是學生記得老師用考卷形容模型背答案，卻想不起來在哪一週。這是使用情境示例。上台時可用自己或一位同學的真實經驗替換，講出是哪一門課、要找什麼、平常怎麼找和最耗時的步驟。")
+    line(page, LEFT, 2.09, 5.72, 2.09, MAIN)
+    for i, (name, detail) in enumerate(steps, 1):
+        y = 2.31 + .99 * (i - 1)
+        text(page, f"0{i}", LEFT, y + .03, .42, .32, 11.5, ACCENT, bold=True)
+        text(page, name, 1.29, y, .63, .50, 20, MAIN, font=SERIF, bold=True)
+        text(page, detail, 2.04, y + .025, 3.59, .65, 15.25, INK)
+        line(page, LEFT, y + .74, 5.72, y + .74, FAINT)
+    line(page, 6.24, 2.09, 6.24, 5.88)
+    label(page, "查到的課堂原句", 6.72, 2.29, 5.78, ACCENT)
+    text(page, "「推論時切換成評估模式，\n關閉隨機遮罩。」", 6.62, 2.73, 5.97, 1.20, 22,
+         MAIN, font=SERIF, bold=True)
+    text(page, "第 06 週  /  點播放 00:31–00:41", 6.72, 4.08, 5.79, .36, 14.5, MAIN, bold=True)
+    waveform(page, ROOT / "demo" / lecture["file"], lecture["duration_ms"] / 1000,
+             clip["start_ms"] / 1000, clip["end_ms"] / 1000, 6.72, 4.93, 5.87)
+    text(page, "磚紅區表示會跳到的講解片段。", 6.72, 5.74, 5.80, .34, 12, MUTED)
+    text(page, "示範使用合成錄音。老師可以用相同內容臨場出一個新問題。",
+         LEFT, 6.44, 11.88, .43, 14, MUTED)
+    notes(page, "1:25  現場從學生畫面開始",
+          "開啟首頁的課堂搜尋，選神經網路與應用，再點或輸入示例。Dropout 是訓練神經網路時會隨機丟掉部分神經元的一種作法。推論就是模型正式做預測。結果中有老師說的原句，點播放，讓大家聽幾個字核對。這三小段是示範用合成教材，方便作相同示範。可以讓老師臨場問一個新問題。若第一筆找錯，也讓大家看真正命中的片段。")
 
 
-def alternatives(deck):
-    page = slide(deck, "02  /  WHY　現行做法與上手成本", "同資料比較")
-    title(page, "同一批課堂資料，哪個工具能更快帶學生回到原音？", size=29)
-    paragraph(page, "對照任務從看到題目開始，直到學生聽見標註的講解為止。每種工具都可使用原本支援的操作。",
-              LEFT, 1.77, 11.48, .64, 17, MUTED)
-    x0, x1, x2 = LEFT, 3.47, 8.24
-    line(page, x0, 2.51, RIGHT, 2.51, MAIN, 1.2)
-    label(page, "現行工具", x0, 2.69, 2.5)
-    label(page, "用同一題執行的操作", x1, 2.69, 4.55)
-    label(page, "從找到答案到聽見原音", x2, 2.69, 4.37)
-    line(page, x0, 3.05, RIGHT, 3.05)
-    entries = (
-        ("手動回聽", "用當前播放器和筆記，\n逐堂找講解。", "記錄試聽幾段、找的位置及耗時。"),
-        ("GPT／Claude", "提供同一批帶時間戳的逐字稿，\n找出錄音與起訖。", "使用工具提供的引用或跳播功能，\n觀察還需要哪些操作。"),
-        ("地端 Codex", "讓 Codex 讀同一批本機資料，\n查檔名與時間。", "記錄搜尋指令、開檔及定位步驟。"),
-        ("回聲課堂", "在一門課中持續累積已發布錄音，\n直接點命中的段落。", "同頁核對逐字稿、播放來源。\n校訂後可以立即重查。"),
-    )
-    for i, (tool, action, check) in enumerate(entries):
-        y = 3.09 + .72 * i
-        text(page, tool, x0, y + .095, 2.62, .48, 17, ACCENT if i == 3 else MAIN, bold=True)
-        text(page, action, x1, y + .03, 4.64, .65, 14.25, INK, leading=1.19)
-        text(page, check, x2, y + .03, 4.36, .65, 14.25, INK, leading=1.19)
-        line(page, x0, y + .68, RIGHT, y + .68, FAINT)
-    text(page, "差異要用「首次是否找對」和「到達正確原音的秒數」驗證。現成工具比較待真人試跑。",
-         LEFT, 6.33, 11.87, .44, 14.5, MUTED)
-    notes(page, "0:45  交代為何做成應用",
-          "GPT、Claude 或地端 Codex 也可能找到正確片段，所以把學生實際聽到正確原音設為計時終點。各工具用同一批可用的逐字稿、錄音和題目，並允許使用內建的引用和跳播能力。持續累積音檔、跨堂搜尋與校訂後重查是這個工作流程的差異。真人操作成本仍需實測，後面的數字是檢索比較。")
-
-
-def student_demo(deck, clip):
-    page = slide(deck, "03  /  HOW　學生端示範", "從查詢到跳播")
-    title(page, "學生輸入問題，點搜尋結果就能回到那段課堂原音", size=29)
-    line(page, LEFT, 1.86, RIGHT, 1.86, MAIN)
-    label(page, "輸入", LEFT, 2.16)
-    text(page, "「Dropout 在預測時\n也要開嗎？」", LEFT - .10, 2.58, 6.01, 1.27, 28, MAIN,
-         font=SERIF, bold=True, leading=1.30)
-    label(page, "回傳的逐字稿", LEFT, 4.17)
-    paragraph(page, "「丟棄法叫 dropout。……推論時切換成評估模式，關閉隨機遮罩。」",
-              LEFT, 4.56, 5.64, 1.02, 18)
-    line(page, 6.90, 2.20, 6.90, 5.64, RULE)
-    label(page, "點擊引用後的播放位置", 7.41, 2.16, 4.97)
-    text(page, f"00:{clip['start_ms']/1000:06.3f}", 7.34, 2.63, 5.0, 1.07, 61, ACCENT, bold=True)
-    paragraph(page, "第 06 週 · 過擬合與正則化\n介面顯示 00:31–00:41，可展開上下文。",
-              7.42, 4.12, 5.01, .92, 16)
-    text(page, "課堂搜尋  →  輸入問題  →  點「播放 00:31–00:41」  →  查看完整逐字稿",
-         LEFT, 5.94, 11.81, .41, 14.5, MAIN, bold=True)
-    text(page, "示範用合成錄音與參考逐字稿。老師可用相同錄音出一個事前未知的問題。",
-         LEFT, 6.48, 11.81, .40, 13.5, MUTED)
-    notes(page, "1:05  現場示範學生端",
-          "打開學生端，用示例問題搜尋，指出講次、引用的原文和時間範圍。點播放 00:31–00:41，讓同學聽兩三秒，再打開完整逐字稿。實際開始點是 31.653 秒。請老師用三段短講問一題事前沒有設定過的問題。若它先找到預告、漏掉講解或找出一則不相關片段，保留畫面給後面的失敗案例。")
-
-
-def admin_demo(deck):
-    page = slide(deck, "03  /  HOW　管理員端示範", "上傳、校訂與發布")
-    title(page, "管理員先校對 Whisper 逐字稿，再把音檔發布給學生", size=29)
+def organizer(deck):
+    page = slide(deck, "03  /  操作示範", "誰整理錄音，以及如何管理")
+    title(page, "「錄音管理」是給上傳、校對和發布錄音的人用的", size=29.5)
+    paragraph(page, "個人使用時可以是學生自己。若是一堂全班共用的課，可由有分享權限的老師或助教整理。",
+              LEFT, 1.80, 11.88, .55, 17, MUTED)
+    line(page, LEFT, 2.56, RIGHT, 2.56, MAIN)
     actions = (
-        ("上傳與處理", "選課程、語言、音檔，進入 SQLite 任務佇列。"),
-        ("核對和改字", "點時間回聽，修正專有名詞，儲存並查看校訂紀錄。"),
-        ("確認發布", "核對分享範圍後手動發布。回學生頁用新詞重查。"),
+        ("01", "上傳", "選這門課和音檔，按「加入轉錄佇列」。", "系統轉成逐字稿，先列為草稿。"),
+        ("02", "校訂", "按「校訂」聽原音，修正用詞後按「儲存校正」。", "例如核對後把 DrawQuant 改成 dropout。"),
+        ("03", "發布", "確認可分享後，按「發布」並確認。", "學生才能在這門課搜到這份錄音。"),
     )
-    line(page, LEFT, 2.11, 7.46, 2.11, MAIN)
-    for index, (name, action) in enumerate(actions, start=1):
-        y = 2.27 + (index - 1) * 1.13
-        text(page, str(index).zfill(2), LEFT, y + .03, .59, .42, 17, ACCENT, bold=True)
-        text(page, name, 1.47, y, 5.86, .43, 18, MAIN, bold=True)
-        paragraph(page, action, 1.47, y + .43, 5.97, .58, 15)
-        line(page, LEFT, y + .92, 7.46, y + .92, FAINT)
-
-    line(page, 7.96, 2.11, 7.96, 5.86)
-    label(page, "實測 ASR 的誤辨案例", 8.34, 2.31, 4.25, ACCENT)
-    text(page, "DrawQuant", 8.30, 2.77, 4.28, .71, 36, MUTED, font=SERIF, bold=True)
-    text(page, "以原音核對後校正為", 8.35, 3.64, 4.14, .33, 14, MUTED)
-    text(page, "dropout", 8.29, 4.11, 4.28, .68, 38, MAIN, font=SERIF, bold=True)
-    paragraph(page, "一起更新可搜尋文字及向量。\n原稿、段落 ID 和起訖位置仍可追溯。",
-              8.35, 5.05, 4.19, .77, 14.5)
-    text(page, "錄音管理  →  選「校訂」  →  儲存校正  →  確認發布  →  回學生端重查",
-         LEFT, 6.36, 11.86, .40, 14, MUTED)
-    notes(page, "0:55  現場示範管理端",
-          "先備好一份由授權音檔轉錄的草稿。開啟逐字稿核對一個實際誤辨，像測試中 dropout 被辨識為 DrawQuant。儲存後查看校訂紀錄。向老師指出音訊時間和原始轉錄仍有保存，校訂後的文字與向量一起更新。確認具分享權後按發布，學生端用正確的詞重查。")
-
-
-def arrow(slide, x, y, length=.41):
-    tip = x + length
-    line(slide, x, y, tip, y, MAIN)
-    line(slide, tip - .085, y - .07, tip, y, MAIN)
-    line(slide, tip - .085, y + .07, tip, y, MAIN)
+    for i, (number, name, action, outcome) in enumerate(actions):
+        y = 2.80 + i * 1.03
+        text(page, number, LEFT, y + .055, .59, .42, 13, ACCENT, bold=True)
+        text(page, name, 1.50, y, 1.34, .46, 19, MAIN, bold=True)
+        text(page, action, 3.06, y + .003, 4.55, .73, 15.5, INK)
+        text(page, outcome, 8.09, y + .003, 4.47, .73, 14.8, MUTED)
+        line(page, LEFT, y + .78, RIGHT, y + .78, FAINT)
+    text(page, "錄音整理好之後，學生回「課堂搜尋」可以直接用修正後的詞查找。",
+         LEFT, 6.35, 11.88, .47, 14.7, MAIN, bold=True)
+    notes(page, "1:10  示範錄音管理",
+          "管理員在這裡指負責整理錄音的人。個人版的使用者也可以自己上傳。演示時先放一份已轉錄的草稿，點「校訂」、聽原音，儲存術語修正，再確認發布。不用在台上等完整轉錄。轉回學生端，使用修正後的詞搜尋。這個流程讓同一份錄音整理一次，下次可以用不同的問題找到它。")
 
 
 def architecture(deck):
-    page = slide(deck, "04  /  WHAT　前後端與資料流", "系統架構")
-    title(page, "上傳路徑生成逐字稿，查詢路徑把它送回原音", size=30)
-    paragraph(page, "React／TypeScript 負責介面，FastAPI 統一提供 API，轉錄由背景 Worker 處理。",
-              LEFT, 1.70, 11.88, .51, 17, MUTED)
-    lanes = (
-        ("管理員寫入", 2.34, (
-            ("上傳錄音", "React 管理頁\n接收課程、語言、音檔"),
-            ("背景轉錄", "FastAPI 回 202\nWorker 取出排隊任務"),
-            ("切段並建立索引", "FFmpeg、Whisper\n產生逐字稿和向量"),
-            ("審核後發布", "SQLite 儲存階段與版本\n本機檔案供回放"),
-        )),
-        ("學生讀取", 4.53, (
-            ("提問", "React 查詢頁\n送出問題和課程 ID"),
-            ("篩選候選片段", "FastAPI 讀 SQLite\n限該課程的已發布段落"),
-            ("檢索與排序", "BM25／Embedding／RRF\n回傳原文、ID、時間"),
-            ("播放來源", "HTML Audio 跳播\nHTTP Range 讀 MP3"),
-        )),
-    )
-    for name, y, stages in lanes:
-        line(page, LEFT, y, RIGHT, y, MAIN)
-        label(page, name, LEFT, y + .13, ink=ACCENT)
-        for index, (heading, body) in enumerate(stages):
-            x = (.72, 3.69, 6.67, 9.73)[index]
-            text(page, heading, x, y + .55, 2.64, .40, 17, MAIN, bold=True)
-            text(page, body, x, y + 1.08, 2.82, .67, 12.8, INK, leading=1.28)
-            if index < 3:
-                arrow(page, x + 2.49, y + .74)
-    text(page, "兩條路徑共用資料。lecture_id 找播放檔，segment_id 找逐字稿與起訖毫秒。",
-         LEFT, 6.56, 11.87, .36, 14, MUTED)
-    notes(page, "0:45  兩條路徑",
-          "先看上半條。管理頁送檔，FastAPI 收件就回 202，背景 Worker 負責把音檔變成可搜尋的資料庫紀錄，人工確認後才發布。再看下半條。學生介面送課程和問題，後端只從這門課公開的逐字稿排序，回傳片段 ID、播放檔和時間戳。播放器使用這個關係取得原音。SQLite 存結構化內容，MP3 實體檔留在本機。")
-
-
-def transcription(deck):
-    page = slide(deck, "04  /  WHAT　ASR 與時間對齊", "音訊處理")
-    title(page, "先為音訊切段，再由 Whisper 轉成文字並寫入時間戳", size=29)
-    stages = (
-        ("正規化音訊", "FFmpeg 解碼為單聲道 16 kHz PCM，另輸出 48 kbps MP3 供瀏覽器播放。"),
-        ("找低音量處切段", "每段從起點後 11–17 秒尋找低能量分界。保留原音的取樣起點與終點。"),
-        ("在 CPU 上執行 ASR", "Sherpa-ONNX 執行多語 Whisper small INT8，逐段轉錄，再以 OpenCC 轉成繁體中文。"),
-        ("寫入段落及搜尋資料", "將文字、向量、段落 ID、起訖毫秒一併存入 SQLite，供之後校訂和檢索。"),
-    )
-    line(page, LEFT, 2.03, 7.59, 2.03, MAIN)
-    for i, (head, body) in enumerate(stages):
-        y = 2.15 + i * 1.05
-        text(page, f"{i + 1:02}", LEFT, y + .03, .49, .38, 13, ACCENT, bold=True)
-        text(page, head, 1.40, y, 6.10, .41, 17, MAIN, bold=True)
-        paragraph(page, body, 1.40, y + .39, 6.14, .58, 14.2)
-        line(page, LEFT, y + .93, 7.59, y + .93, FAINT)
-    line(page, 8.14, 2.03, 8.14, 6.28)
-    label(page, "真實轉錄流程的一個切分點", 8.55, 2.38, 4.0, ACCENT)
-    text(page, "451,200 ÷ 16,000", 8.52, 2.87, 4.08, .59, 23, MAIN, bold=True)
-    text(page, "＝ 28.200 秒", 8.43, 3.64, 4.16, .67, 34, ACCENT, font=SERIF, bold=True)
-    paragraph(page, "取樣位置除以取樣率，即為段落起點。時間戳指向段落起點，段內仍可能有數句話。",
-              8.55, 4.57, 4.04, 1.17, 15)
-    text(page, "此頁時間取自實跑的 Whisper 切段。示範查詢頁使用參考逐字稿，因此段落邊界不同。",
-         LEFT, 6.54, 11.86, .35, 13.5, MUTED)
-    notes(page, "0:40  轉錄和定位",
-          "Automatic Speech Recognition 由預訓練的 Whisper 執行。FFmpeg 先整理成固定取樣率。這版用低能量找分段位置，再把音檔裡的樣本位置換算成絕對秒數。例如取樣位置 451200 對應 28.200 秒。後端另外備好瀏覽器可定位的 MP3。逐字稿是一段一段保存，這是段落級時間。金標切段與上傳後自動切段是兩件獨立驗證。")
-
-
-def retrieval(deck):
-    page = slide(deck, "04  /  WHAT　檢索與排名", "三種方法的設計")
-    title(page, "BM25 找術語，向量找相近用詞，RRF 合併兩份排名", size=28.5)
-    paragraph(page, "輸入是同一個自然語言問題。三種方法共用同一批已發布的逐字稿片段。",
-              LEFT, 1.77, 11.87, .48, 16.7, MUTED)
-    line(page, LEFT, 2.55, RIGHT, 2.55, MAIN, 1.1)
-    methods = (
-        ("BM25", "關鍵字檢索",
-         "OpenCC 繁簡正規化。中文切相鄰雙字，英文保留 dropout 等完整術語。",
-         "依詞頻、逆文件頻率及段長計分。"),
-        ("Embedding", "語意檢索",
-         "spaCy 中文 300 維詞向量，對段落的有效詞做正規化與平均。",
-         "用 cosine 相似度排序，最低分 0.50。"),
-        ("RRF", "混合檢索",
-         "各自跑完 BM25 和語意排名。候選在每個榜單上的名次越前，貢獻越大。",
-         "將兩榜的 1／(60 ＋ rank) 相加。"),
-    )
-    for i, (name, explanation, inputs, output) in enumerate(methods):
-        y = 2.70 + i * 1.09
-        text(page, name, LEFT, y, 2.55, .45, 22, MAIN, font=SERIF, bold=True)
-        label(page, explanation, LEFT, y + .49, 2.65, ink=ACCENT)
-        text(page, inputs, 3.53, y + .02, 4.47, .70, 15, INK)
-        text(page, output, 8.47, y + .02, 4.07, .76, 15, INK)
-        line(page, LEFT, y + .90, RIGHT, y + .90, FAINT)
-    text(page, "算分示例", LEFT, 6.26, 2.57, .35, 14, MAIN, bold=True)
-    text(page, "某段在兩個榜單分別為第 1 和第 4，融合分數為 1／61 ＋ 1／64 ≈ 0.0320。",
-         3.53, 6.26, 9.02, .45, 13.7, MUTED)
-    notes(page, "0:45  說明三條搜尋路徑",
-          "BM25 保留中文相鄰雙字和完整英文字。詞頻加上逆文件頻率會浮出專有名詞，段長正規化的參數是 k1=1.2、b=0.75。語意路徑使用既有中文詞向量，先正規化各 token，平均為段落向量再做 L2 正規化，用餘弦比較。RRF 用名次融合兩個榜單，免去把 BM25 和 cosine 的原始異質分數直接相加。")
-
-
-def citations(deck, lecture, clip):
-    page = slide(deck, "04  /  WHAT　引用回放與選配 RAG", "API 回傳與播放")
-    title(page, "段落 ID 對應資料庫時間，播放器用原值跳播", size=31)
-    label(page, "POST /api/search 回傳的部分欄位", LEFT, 2.12, 6.67, ACCENT)
-    line(page, LEFT, 2.50, 6.75, 2.50, MAIN)
-    records = (
-        ("id", f"{lecture['id']}:0004"),
-        ("lecture_id", lecture["id"]),
-        ("start_ms", f"{clip['start_ms']:,}"),
-        ("end_ms", f"{clip['end_ms']:,}"),
-        ("text", "逐字稿引用原文"),
-    )
-    for i, (key, value) in enumerate(records):
-        y = 2.69 + i * .59
-        text(page, key, LEFT, y, 1.81, .37, 14.5, MAIN, bold=True)
-        text(page, value, 2.66, y, 4.03, .37, 14.5, INK)
-        line(page, LEFT, y + .42, 6.75, y + .42, FAINT)
-    text(page, "這是第 4 頁 Dropout 問題的示範結果。", LEFT, 5.92, 6.03, .47, 13, MUTED)
-
-    line(page, 7.23, 2.12, 7.23, 6.24)
-    label(page, "回放處理", 7.66, 2.14, 4.8)
-    paragraph(page, "以 lecture_id 找音檔，等待 metadata，設定播放器目前時間。",
-              7.66, 2.53, 4.80, .67, 15)
-    text(page, "audio.currentTime = 31.653", 7.66, 3.23, 4.90, .41, 16.5, ACCENT, bold=True)
-    paragraph(page, "經 HTTP Range 分段取得 MP3。", 7.66, 3.74, 4.80, .43, 14.7)
-    line(page, 7.66, 4.31, RIGHT, 4.31)
-    label(page, "選配 RAG 回答", 7.66, 4.47, 4.8)
-    paragraph(page, "將候選段落的 ID 與文字送給本機 Ollama。後端驗證回傳的引用 ID，時間仍從段落取出。每週新錄音可納入索引。",
-              7.66, 4.90, 4.81, 1.15, 15)
-    text(page, "上面兩條流程共用原文片段。Ollama 生成品質有待實測。",
-         LEFT, 6.58, 11.89, .34, 13.4, MUTED)
-    notes(page, "0:40  說明檢索、生成與證據",
-          "逐字稿原文、講次和時間是搜尋 API 的第一手結果。前端用資料庫的 start_ms 除以 1000，找到 MP3 可播放的時間，HTTP Range 支援部分讀取。若開啟 RAG，Retrieval-Augmented Generation 表示先檢索，再把候選片段當作本機 LLM 的上下文。因課程每週有新資料，用更新索引即可納入。後端可靠地檢查 ID 是否為候選，回答內容是否得到原文支持仍應人工檢查。")
-
-
-def experiment(deck, result):
-    page = slide(deck, "05  /  WHEN　實驗設計", "先標註，再量測")
-    title(page, "三種方法使用同一份逐字稿，對照人工標註評分", size=30)
-    question_count = result["answerable_count"] + result["absent_count"]
-    text(page, str(question_count), LEFT - .03, 2.08, 1.76, 1.14, 72, ACCENT, bold=True)
-    text(page, "個預先標註的問題", 2.50, 2.58, 3.42, .45, 18, MAIN, bold=True)
-    line(page, LEFT, 3.48, 5.93, 3.48, MAIN)
-    for i, (n, value) in enumerate((("09", "直接問術語"), ("09", "用自己的說法問"), ("04", "錄音未涵蓋"))):
-        y = 3.64 + .69 * i
-        text(page, n, LEFT, y, .62, .39, 17, MAIN, bold=True)
-        text(page, value, 1.52, y, 4.41, .38, 16, INK)
-        line(page, LEFT, y + .46, 5.93, y + .46, FAINT)
-    text(page, "3 份自編合成錄音，18 個段落。", LEFT, 5.99, 5.22, .41, 14, MUTED)
-    line(page, 6.43, 2.22, 6.43, 6.43)
-    label(page, "目標片段與三個指標", 6.88, 2.28, 5.64, ACCENT)
-    paragraph(page, "先為每道有答案的題標註一個錄音段落，固定資料和題目，再分別跑 BM25、語意與混合。",
-              6.88, 2.68, 5.57, 1.05, 16)
-    for i, (head, value) in enumerate((
-        ("Hit@1", "第一個結果就是標註的段落。"),
-        ("Hit@3", "前 3 個結果內至少有一個命中。"),
-        ("無答案留空", "錄音未涵蓋時，回傳零候選。"),
+    page = slide(deck, "04  /  技術實作", "先分清楚畫面和背後的工作")
+    title(page, "前端是操作畫面，後端把操作變成資料和結果", size=33)
+    line(page, LEFT, 2.05, RIGHT, 2.05, MAIN)
+    label(page, "前端  /  你在瀏覽器看到的", LEFT, 2.26, 5.03, ACCENT)
+    label(page, "後端  /  電腦在背後做的", 6.86, 2.26, 5.65, ACCENT)
+    paragraph(page, "React／TypeScript 提供「課堂搜尋」和「錄音管理」兩個畫面，處理按鈕、輸入和播放器。",
+              LEFT, 2.68, 5.28, 1.12, 16)
+    paragraph(page, "FastAPI 接收請求並執行處理。SQLite 保存逐字稿和段落位置，音檔存於本機。",
+              6.86, 2.68, 5.67, 1.12, 16)
+    line(page, 6.35, 2.20, 6.35, 6.17, RULE)
+    line(page, LEFT, 3.85, 5.98, 3.85, FAINT)
+    line(page, 6.86, 3.85, RIGHT, 3.85, FAINT)
+    for i, (on_screen, in_service) in enumerate((
+        ("學生按「搜尋」\n畫面送出課程和問題。", "先找這門課已發布的片段。\n把引用原文和播放位置送回畫面。"),
+        ("整理者上傳錄音\n畫面顯示轉錄進度，等草稿完成。", "背景處理把音檔切段、轉錄、存檔。\n等整理者確認再讓學生查到。"),
     )):
-        y = 3.94 + i * .68
-        text(page, head, 6.88, y, 1.86, .41, 14.5, MAIN, bold=True)
-        text(page, value, 8.76, y, 3.76, .45, 13.5, INK)
-        line(page, 6.88, y + .48, RIGHT, y + .48, FAINT)
-    text(page, "這一輪用參考逐字稿控制 ASR 變因。以找原音的任務計時與真人比較，須另外驗證。",
-         LEFT, 6.61, 11.89, .34, 13.3, MUTED)
-    notes(page, "0:40  對照組與公平條件",
-          "使用三份自編合成音檔與參考逐字稿，固定 18 個片段和 22 個問題。因為三種搜尋使用相同逐字稿和切段，差異可歸在排序方法。另測沒講過的題，避免只評估事先有答案的例子。真人對照使用來自同一課程的題組，需記錄到原音的秒數、成功率與願不願意用。")
+        y = 4.06 + i * 1.07
+        text(page, on_screen, LEFT, y, 5.23, .80, 15.5, MAIN)
+        text(page, in_service, 6.86, y, 5.66, .80, 15.5, INK)
+    text(page, "同一個人可以操作兩個畫面。上傳和發布負責準備資料，搜尋和跳播負責使用資料。",
+         LEFT, 6.51, 11.87, .41, 14, MUTED)
+    notes(page, "0:55  用兩個按鈕解釋架構",
+          "前端就是你剛才看見的兩個操作頁，學生的搜尋頁、整理者的錄音管理頁。後端是 FastAPI 和它在電腦裡做的工作。學生一按搜尋，前端送問題，後端去 SQLite 找資料，再把結果傳回前端。整理者一上傳，後端在背景把音檔變成逐字稿，前端顯示進度。學生和整理者指使用的人。前端和後端則指系統的分工。")
 
 
-def measured_results(deck, result):
-    page = slide(deck, "05  /  WHEN　實測結果", "合成樣本檢索比較")
-    title(page, "BM25 更常把正確段落排第一，混合檢索前三覆蓋較廣", size=28.5)
-    paragraph(page, "18 題有標註答案，另有 4 題錄音未涵蓋。橫條表示有答案題的命中數。",
-              LEFT, 1.78, 11.8, .47, 16, MUTED)
-    x0, plot_w = 2.92, 4.29
-    bar(page, LEFT, 2.50, .30, .08, MAIN)
-    label(page, "Hit@1", 1.13, 2.38, 1.1)
-    bar(page, 2.11, 2.50, .30, .08, ACCENT)
-    label(page, "Hit@3", 2.52, 2.38, 1.1, ACCENT)
-    label(page, "口語改寫首位", 8.71, 2.38, 1.82)
-    label(page, "無答案留空", 10.91, 2.38, 1.70)
-    line(page, LEFT, 2.84, RIGHT, 2.84, MAIN)
-    denominator = result["answerable_count"]
-    for marker in (0, 6, 12, 18):
-        x = x0 + plot_w * marker / denominator
-        line(page, x, 3.08, x, 5.8, FAINT)
-        text(page, str(marker), x - .18, 5.86, .36, .25, 9.5, MUTED, align=PP_ALIGN.CENTER)
-    for i, (key, name) in enumerate((("keyword", "BM25"), ("semantic", "語意向量"), ("hybrid", "RRF 混合"))):
-        measurements = result["modes"][key]
-        y = 3.12 + i * .92
-        text(page, name, LEFT, y + .15, 2.14, .40, 17, MAIN, bold=True)
-        for j, (metric, ink) in enumerate((("hit_at_1", MAIN), ("hit_at_3", ACCENT))):
-            score = measurements[metric]
-            length = plot_w * score / denominator
-            yy = y + .12 + j * .29
-            bar(page, x0, yy, length, .10, ink)
-            text(page, str(score), x0 + length + .10, yy - .081, .60, .31, 11, ink, bold=True)
-        text(page, f"{measurements['paraphrase_hit_at_1']}／9", 8.74, y + .15, 1.75, .42, 16.2, INK)
-        text(page, f"{measurements['miss_on_absent']}／4", 10.93, y + .15, 1.59, .42, 16.2, INK)
-    line(page, LEFT, 6.22, RIGHT, 6.22, MAIN)
-    text(page, "採用 BM25 為預設。找不到標註段落時可切混合補查，並留意無答案題的誤召回。",
-         LEFT, 6.44, 11.88, .45, 14.4, MAIN, bold=True)
-    notes(page, "0:45  讀圖與產品決策",
-          "深綠條是第一名、磚紅條是前三名。BM25 首位 16／18，混合首位 14／18。混合把前三覆蓋從 16／18 提到 17／18，4 道無答案題有 1 題正確留空。由於學生往往先點一筆，我把 BM25 設為預設，混合提供補查。結果適用於這批合成樣本。逐題記錄在 evaluation/results.json。")
-
-
-def failure(deck):
-    page = slide(deck, "05  /  WHEN　失敗分析", "排名、無答案與語音誤辨")
-    title(page, "混合排序把章節預告排在真正的講解前面", size=30)
-    text(page, "提問　「老師怎麼解釋模型只記得考古題？」", LEFT, 1.77, 11.81, .47, 17, MAIN, bold=True)
-    line(page, LEFT, 2.46, RIGHT, 2.46, MAIN)
-    label(page, "混合檢索排名", LEFT, 2.63, 2.40)
-    label(page, "定位", 3.45, 2.63, 2.35)
-    label(page, "逐字稿內容與判定", 6.51, 2.63, 6.03)
-    comparison = (
-        ("第 1 名", "第 06 週  00:00", "列出章節，提到「過度擬合」。這段只是預告。", INK),
-        ("第 3 名", "第 06 週  00:09", "「把去年考卷整份背下來」是目標解釋。", ACCENT),
+def prepare(deck):
+    page = slide(deck, "04  /  技術實作", "錄音成為可以搜尋的材料")
+    title(page, "後端把一整份錄音變成一段段有位置的文字", size=33)
+    line(page, LEFT, 2.10, 7.26, 2.10, MAIN)
+    process = (
+        ("先切出許多小段", "FFmpeg 把音檔轉成固定取樣率的音訊，系統在音量較低處切段，記下每段的開始和結束。"),
+        ("再把聲音變成文字", "Whisper 做語音辨識（ASR）。這版用 Sherpa-ONNX 執行本機量化模型，在 CPU 轉錄。"),
+        ("保存草稿，等整理者發布", "SQLite 保存同一段的文字與時間。整理者校正後確認發布，學生就能搜尋。"),
     )
-    for index, (rank, where, snippet, ink) in enumerate(comparison):
-        y = 3.06 + index * .69
-        text(page, rank, LEFT, y, 2.61, .45, 17, ink, bold=True)
-        text(page, where, 3.45, y + .025, 2.86, .43, 15, ink)
-        text(page, snippet, 6.51, y + .025, 6.09, .47, 15, ink)
-        line(page, LEFT, y + .49, RIGHT, y + .49, FAINT)
-    label(page, "同次實測的另外兩種錯誤", LEFT, 4.65, 7.2)
-    paragraph(page, "錄音未涵蓋 Transformer 多頭注意力，語意和混合仍傳回 dropout 片段。\nWhisper 曾把 dropout 辨識成 DrawQuant，影響術語搜尋。",
-              LEFT, 5.05, 11.8, .79, 15.3)
-    text(page, "下一個可驗證的改進是用相鄰上下文重排，再測首位命中和拒答。",
-         LEFT, 6.38, 11.87, .40, 14.5, MUTED)
-    notes(page, "0:45  展示實際失敗",
-          "這題 BM25 的前三筆沒抓到目標。混合有把它找回，但第一筆只是章節預告。播 00:00 和 00:09 可讓大家直接聽出差別。沒有講過的問題也會因關鍵字重疊或向量相近而出現候選。另一個真實錯誤是 ASR 把 dropout 看成 DrawQuant。後續可用鄰近片段重排，搭配保留題集評估真正的講解能否提到第一名。")
+    for i, (head, body) in enumerate(process):
+        y = 2.26 + 1.22 * i
+        text(page, f"0{i + 1}", LEFT, y + .015, .52, .35, 12, ACCENT, bold=True)
+        text(page, head, 1.41, y, 5.78, .44, 17.5, MAIN, bold=True)
+        paragraph(page, body, 1.41, y + .49, 5.80, .67, 14.4)
+        line(page, LEFT, y + 1.03, 7.26, y + 1.03, FAINT)
+    line(page, 7.79, 2.10, 7.79, 5.81)
+    label(page, "切出來的一段會保存三件事", 8.29, 2.37, 4.22, ACCENT)
+    fields = (
+        ("原音是哪一堂", "錄音識別碼"),
+        ("聲音何時開始、結束", "片段起訖時間"),
+        ("人在這段說了什麼", "逐字稿文字"),
+    )
+    for i, (question, answer) in enumerate(fields):
+        y = 2.89 + i * .87
+        text(page, question, 8.29, y, 4.22, .38, 15, MAIN, bold=True)
+        text(page, answer, 8.29, y + .39, 4.22, .32, 13, MUTED)
+    text(page, "校訂時文字更新，錄音與播放位置仍然連在同一段。",
+         LEFT, 6.49, 11.87, .43, 14.5, MAIN, bold=True)
+    notes(page, "0:50  錄音如何準備好",
+          "我們先把很長的聲音切成小段。系統知道每段在原檔裡從哪裡開始，再把音訊交給 Whisper 轉成文字。Whisper 是預訓練模型，本專題用 Sherpa-ONNX 在 CPU 執行其小型量化版本。SQLite 把該段的原文、修改後文字和時間放在一起。這樣校正文字後，點原音仍回到同一個位置。")
+
+
+def query(deck):
+    page = slide(deck, "04  /  技術實作", "搜尋如何接到播放器")
+    title(page, "搜尋先找相符的逐字稿，再用同一段的時間跳播", size=31.5)
+    paragraph(page, "學生問「Dropout 在預測時也要開嗎？」", LEFT, 1.95, 11.87, .46, 18, MAIN)
+    line(page, LEFT, 2.69, RIGHT, 2.69, MAIN)
+    path = (
+        ("先選範圍", "系統只看這一門課\n已發布的逐字稿。"),
+        ("找相符文字", "BM25 先找含 dropout 等詞的段落。\n換個說法可用語意向量補查。"),
+        ("回傳可播的引用", "把課程錄音、文字和時間一起回傳。\n點下去，播放器跳到該段起點。"),
+    )
+    for i, (head, body) in enumerate(path):
+        x, width = ((LEFT, 2.80), (4.28, 3.23), (8.49, 4.10))[i]
+        label(page, f"0{i + 1}", x, 2.87, width, ACCENT)
+        text(page, head, x, 3.25, width, .46, 19, MAIN, font=SERIF, bold=True)
+        text(page, body, x, 3.85, width, 1.19, 14.5, INK)
+    line(page, LEFT, 5.28, RIGHT, 5.28, RULE)
+    text(page, "播放和 AI 回答", LEFT, 5.53, 3.05, .43, 17, MAIN, bold=True)
+    paragraph(page, "播放器讀已儲存的時間。選配的 RAG 回答會先找到原文，再讓本機模型據此整理答案。",
+              4.28, 5.53, 8.30, .80, 15)
+    notes(page, "0:50  問題如何連回原音",
+          "系統先篩選課程，再在這批文字中找符合的段落。第一版預設 BM25，會讓明確的課堂術語比較容易找到。語意向量和混合檢索可作為補查。如果學生問問題而需要整句回答，可啟用選配 RAG，把候選段落交給本機 Ollama，並由後端檢查模型引用的 ID。這個專題的核心回放直接取資料庫已存的時間。")
+
+
+def validation(deck, results):
+    page = slide(deck, "05  /  驗證", "有沒有找到真正的講解")
+    title(page, "搜尋有結果之後，還要點開確認那段真的有講解", size=30)
+    line(page, LEFT, 2.25, RIGHT, 2.25, MAIN)
+    label(page, "成功的例子", LEFT, 2.49, 5.59, ACCENT)
+    text(page, "問 Dropout 在預測時要不要開", LEFT, 2.94, 5.64, .65, 19.5, MAIN, font=SERIF, bold=True)
+    paragraph(page, "第一筆引用指向第 06 週。點播放，能聽見老師說推論時應切換評估模式。",
+              LEFT, 3.75, 5.58, .98, 16)
+    line(page, 6.42, 2.50, 6.42, 5.05)
+    label(page, "找錯位置的例子", 6.89, 2.49, 5.66, ACCENT)
+    text(page, "問老師怎麼用考試解釋過擬合", 6.89, 2.94, 5.65, .65, 19.5, MAIN, font=SERIF, bold=True)
+    paragraph(page, "混合模式先找到章節預告，真正的考卷例子排第 3。遇到這種情況，學生還要聽候選片段核對。",
+              6.89, 3.75, 5.66, 1.14, 16)
+    line(page, LEFT, 5.30, RIGHT, 5.30, RULE)
+    total = results["answerable_count"]
+    hits = results["modes"]["keyword"]["hit_at_1"]
+    paragraph(page, f"原做法要猜週次、逐段試聽。平台先顯示講次和候選原文，再讓學生點播核對。\n用合成錄音實測，預設搜尋有 {hits}／{total} 題把參考講解排在第一筆。",
+              LEFT, 5.58, 11.88, .84, 15.3)
+    notes(page, "0:50  用成功和錯例說明價值",
+          "用現場點播讓大家看到成功的證據，再講一個會找錯的地方。學生不必逐堂猜，但輸入口語化時，搜尋結果可能先挑到只是預告的段落。這版在合成參考逐字稿測到 18 題中 16 題第一筆命中。這個數字評估定位，真人使用意願需要另做試用。對照的是原本手動拖播放器和新流程怎麼完成同一件事。")
 
 
 def deployment(deck):
-    page = slide(deck, "06  /  落地條件　成本、隱私與人工確認", "可用範圍及真人試用")
-    title(page, "開放給同學前，先確認錄音授權、容量和人工審核", size=29.5)
-    line(page, LEFT, 2.15, RIGHT, 2.15, MAIN)
-    label(page, "成本  /  單機 CPU 實測", LEFT, 2.39, 4.53, ACCENT)
-    text(page, "約 34 秒", LEFT - .02, 2.88, 4.49, .85, 47, MAIN, font=SERIF, bold=True)
-    paragraph(page, "用 Whisper small INT8、2 個 CPU 執行緒，處理 61.2 秒合成錄音。包含轉檔、轉錄及索引。",
-              LEFT, 3.86, 4.56, 1.02, 15.5)
-    text(page, "約 21.6 MB／小時", LEFT, 5.16, 4.82, .56, 22, MAIN, bold=True)
-    paragraph(page, "48 kbps 播放副本，原檔與暫存另計。", LEFT, 5.76, 4.82, .68, 14.3, MUTED)
-
-    line(page, 5.93, 2.15, 5.93, 6.19, RULE)
-    practical = (
-        ("授權及隱私", "先確認講者同意、遮蔽可識別個資。開放給多位同學前，補課程存取權限、保存期限和撤回方式。"),
-        ("人工決策", "由管理員抽聽重要術語、確認分享範圍，再發布。下架也要確認。"),
-        ("真人試用", "以有授權的小段錄音跑同題比較，記錄是否找到原音、耗時，以及同學再次使用的意願。"),
+    page = slide(deck, "06  /  落地", "如何在一堂課使用")
+    title(page, "先有一份能分享的錄音，再請常回聽的同學試用", size=32)
+    steps = (
+        ("資料與隱私", "取得錄音使用和分享同意，處理個資。正式開放給其他同學前，設定誰能看這門課的資料。"),
+        ("整理成本", "本機需要存原音和播放用音檔、執行語音轉錄，也要有人抽聽並校對課程術語。"),
+        ("需要人確認", "校對逐字稿、確認發布與撤回。讓有回聽習慣的同學試找一段，詢問下次是否願意再用。"),
     )
-    for index, (head, body) in enumerate(practical):
-        y = 2.41 + index * 1.21
-        text(page, head, 6.38, y, 2.38, .38, 16, MAIN, bold=True)
-        text(page, body, 6.38, y + .42, 6.15, .68, 14.9, INK)
-        if index < 2:
-            line(page, 6.38, y + 1.04, RIGHT, y + 1.04, FAINT)
-    text(page, "目前已驗證合成樣本的功能與排序。真人使用與現成工具的操作比較是下一步。",
-         LEFT, 6.55, 11.88, .36, 13.5, MUTED)
-    notes(page, "1:10  落地條件與收尾",
-          "用一段 61.2 秒的自編合成音檔，在 2 執行緒 CPU 環境完成轉檔、Whisper 轉錄和向量索引約需 34 秒。另一輪約 37 秒，長錄音和真實教室收音要另外量。播放副本是 48 kbps，換算一小時約 21.6 MB，不含原始檔和處理暫存。"
-          "分享前確認錄音使用同意和個資處理，管理員人工校對及發布。真人試用以至少一位真正回聽課堂的同學為例，保留對照時間、成功或失敗及下一次是否願意用。最後回到開場的情境，學生可以用一句問題到原音核對。")
+    line(page, LEFT, 2.22, RIGHT, 2.22, MAIN)
+    for i, (head, body) in enumerate(steps):
+        y = 2.45 + i * 1.02
+        text(page, head, LEFT, y, 2.8, .49, 18, MAIN, bold=True)
+        paragraph(page, body, 3.23, y + .024, 9.21, .69, 16)
+        line(page, LEFT, y + .80, RIGHT, y + .80, FAINT)
+    text(page, "是否值得保留這個點子，取決於同學下次想複習時，能不能用它找回原音。",
+         LEFT, 6.22, 11.88, .49, 16, MAIN, bold=True)
+    notes(page, "0:55  落地與收尾",
+          "導入一門課先處理錄音使用同意和發布範圍。成本是轉錄運算、存原檔和播放副本，以及校稿時間。以 48 kbps 推算，播放用副本約 22 MB／小時，原檔另計。有可分享的錄音後，請一位本來就會回聽的同學完成尋音任務，問下次願不願意再用及原因。到目前已完成合成資料的功能測試與定位測試，真人結果尚待收集。")
 
 
-def pilot_appendix(deck):
-    page = slide(deck, "附錄 A  /  使用者試用", "真人比較程序")
-    title(page, "讓一位有回聽習慣的同學測出真正的查找成本", size=30)
-    text(page, "開始前", LEFT, 2.22, 2.05, .45, 17, MAIN, bold=True)
-    text(page, "詢問他最近要找的講解、回聽頻率和原做法。準備已授權的音檔，先標註可接受的時間。",
-         2.96, 2.24, 9.63, .62, 15.5, INK)
-    line(page, LEFT, 3.04, RIGHT, 3.04, MAIN)
-    text(page, "執行中", LEFT, 3.24, 2.05, .45, 17, MAIN, bold=True)
-    text(page, "用難度相近的題組，交錯安排人工、GPT／Claude、地端 Codex 和平台的試用順序。",
-         2.96, 3.24, 9.63, .61, 15.5, INK)
-    line(page, LEFT, 4.08, RIGHT, 4.08, RULE)
-    text(page, "完成後", LEFT, 4.28, 2.05, .45, 17, MAIN, bold=True)
-    text(page, "每題記第一次定位、成功或失敗、聽到原音的秒數與操作步驟。再問他是否願意繼續用以及原因。",
-         2.96, 4.28, 9.63, .73, 15.5, INK)
-    line(page, LEFT, 5.24, RIGHT, 5.24, RULE)
-    label(page, "紀錄欄位", LEFT, 5.52, 2.16, ACCENT)
-    text(page, "工具／題號　 ·　 檔名／時間　 ·　 是否命中　 ·　 查找秒數　 ·　 願意使用的理由",
-         LEFT, 5.97, 11.88, .49, 14.5, MUTED)
-    notes(page, "備用  /  試用補證",
-          "這張可用於上台前試跑。對同一個人做相似難度的平行題，交錯工具順序，降低學習效應。真正的調查結果用匿名代號補到需求和結果頁，同時說明自己的樣本數。外部模型僅使用經過允許可傳送的資料。課程要求來自老師《期末專題報告說明》的「投影片照這六個問題排」及評分講者備註。")
+def search_appendix(deck):
+    page = slide(deck, "附錄 A  /  方法補充", "AI 如何參與")
+    title(page, "為什麼把語音辨識、檢索和生成分開？", size=34)
+    line(page, LEFT, 2.20, RIGHT, 2.20, MAIN)
+    choices = (
+        ("ASR", "Whisper small INT8 在本機把切段音訊轉成文字。起訖時間由音訊的取樣位置換算。"),
+        ("BM25", "中英斷詞後以詞頻、逆文件頻率和段長計分，適合直接找 dropout 等課程術語。"),
+        ("Embedding＋RRF", "用中文 300 維詞向量平均與 cosine 排序。RRF 把關鍵字與語意榜單的名次合併。"),
+        ("RAG（選配）", "檢索先找逐字稿，再用 Ollama 的 LLM 生成。後端核對引用 ID，時間取自已有片段。"),
+    )
+    for i, (head, body) in enumerate(choices):
+        y = 2.39 + i * .91
+        text(page, head, LEFT, y, 3.03, .43, 17.3, MAIN, bold=True)
+        paragraph(page, body, 3.80, y + .015, 8.76, .74, 15)
+        line(page, LEFT, y + .69, RIGHT, y + .69, FAINT)
+    text(page, "新錄音發布或校訂後，更新搜尋資料即可。如何選排序方法可看專案的實驗紀錄。",
+         LEFT, 6.29, 11.88, .47, 14, MUTED)
+    notes(page, "備用  /  回答技術方法",
+          "語意向量是靜態中文詞向量的池化，忽略詞序與部分語境。RRF 每榜用 1／(60＋名次) 加權。有興趣可看實驗資料逐題比較。音訊轉成逐字稿後，課堂每週增加新內容時，更新可檢索材料即可。Ollama 是選配功能，實際生成品質仍待實測。")
 
 
-def technical_appendix(deck):
-    page = slide(deck, "附錄 B  /  技術問答", "可編輯資料、API 與一致性")
-    title(page, "四張資料表如何支援草稿、版本校訂及原音重播", size=30)
-    line(page, LEFT, 2.03, 6.19, 2.03, MAIN)
-    label(page, "SQLite 資料模型", LEFT, 2.18, 5.38, ACCENT)
-    for i, (entity, description) in enumerate((
-        ("courses", "課程名稱和 course_id"),
-        ("lectures", "講次、音檔、status、published"),
-        ("segments", "原稿、校稿文、向量與起訖毫秒"),
-        ("edits", "版本、異動前後的逐字稿文字"),
+def records_appendix(deck):
+    page = slide(deck, "附錄 B  /  資料與管理", "原音位置如何保留")
+    title(page, "校訂逐字稿之後，為什麼點擊還是找到同一段？", size=31.5)
+    line(page, LEFT, 2.20, RIGHT, 2.20, MAIN)
+    label(page, "每段保存資料", LEFT, 2.39, 5.30, ACCENT)
+    for i, (key, desc) in enumerate((
+        ("lecture_id", "這段屬於哪個錄音檔"),
+        ("segment_id", "搜尋和校訂共用的片段編號"),
+        ("start_ms／end_ms", "原音片段在音檔中的起訖"),
+        ("text／revision", "最新文字和校訂版本"),
     )):
-        y = 2.66 + .63 * i
-        text(page, entity, LEFT, y, 1.58, .38, 15, MAIN, bold=True)
-        text(page, description, 2.35, y, 3.83, .42, 13.6, INK)
-        line(page, LEFT, y + .42, 6.19, y + .42, FAINT)
-    paragraph(page, "轉錄任務依序進入 queued → processing → ready。\n失敗為 failed，可由管理員重試。ready 音檔發布後才公開。",
-              LEFT, 5.43, 5.46, .85, 13.5, MUTED)
-
-    line(page, 6.70, 2.03, 6.70, 6.25)
-    label(page, "HTTP 契約", 7.12, 2.18, 5.45, ACCENT)
-    for i, (route, response) in enumerate((
-        ("POST /api/admin/lectures", "202 收件，回傳錄音 ID。"),
-        ("PATCH /api/admin/segments/{id}", "校訂帶 revision，版本衝突回 409。"),
-        ("GET /api/lectures/{id}/audio", "已發布錄音支援 Range 206，下架回 404。"),
-    )):
-        y = 2.62 + 1.08 * i
-        text(page, route, 7.12, y, 5.47, .35, 14.6, MAIN, bold=True)
-        paragraph(page, response, 7.12, y + .42, 5.43, .52, 14)
-        line(page, 7.12, y + .88, RIGHT, y + .88, FAINT)
-    text(page, "校訂同一交易內更新 text、embedding、revision 和 edits，舊版無法覆寫新版。",
-         LEFT, 6.54, 11.88, .37, 13.6, MUTED)
-    notes(page, "備用  /  2 分鐘問答",
-          "如果被問為何使用 SQLite，單機課堂與錄音量小，同一交易可以讓校訂內容、向量和歷史一致。若問可不可以讓模型自己算時間，引用 ID 可檢查，時間屬於音訊資料，直接查同一段的起訖即可。若問怎麼知道學生更省時，用已標註的原音任務交錯測試，量完成秒數，保留錯例。")
+        y = 2.88 + i * .61
+        text(page, key, LEFT, y, 2.34, .37, 13.5, MAIN, bold=True)
+        text(page, desc, 3.02, y, 3.25, .41, 13.5, INK)
+        line(page, LEFT, y + .40, 6.27, y + .40, FAINT)
+    line(page, 6.75, 2.41, 6.75, 6.09)
+    label(page, "實際動作", 7.25, 2.39, 5.28, ACCENT)
+    paragraph(page, "搜尋用片段 ID 取得原文和起點。播放器把起點換成秒數，讀同一個 MP3。",
+              7.25, 2.87, 5.30, .84, 15)
+    paragraph(page, "校訂時同一筆 SQLite 交易更新文字、向量和歷史。舊版本會收到 HTTP 409。",
+              7.25, 3.99, 5.31, .87, 15)
+    paragraph(page, "原音以 HTTP Range 分段載入，未發布或下架後，學生端不能讀取。",
+              7.25, 5.11, 5.30, .90, 15)
+    text(page, "程式、逐題結果與真人試用紀錄表收在 GitHub 專案。",
+         LEFT, 6.54, 11.88, .37, 13.5, MUTED)
+    notes(page, "備用  /  回答資料架構",
+          "被問到技術細節時，可從一筆紀錄講起。lecture_id 找原音，segment_id 知道是哪一段，start_ms 找跳播的實際位置。校訂保存 revision 避免覆寫別人的編輯，並留原稿、歷史和時間。課堂參考老師《期末專題報告說明》的六個問題與評分備註。")
 
 
 def build(output):
-    result = json.loads((ROOT / "evaluation/results.json").read_text(encoding="utf-8"))
+    results = json.loads((ROOT / "evaluation/results.json").read_text(encoding="utf-8"))
     manifest = json.loads((ROOT / "demo/lectures.json").read_text(encoding="utf-8"))
     lecture = next(item for item in manifest["lectures"] if item["id"] == "demo-regularization")
     clip = next(item for item in lecture["segments"] if item["key"] == "dropout")
     deck = Presentation()
     deck.slide_width = Inches(WIDTH)
     deck.slide_height = Inches(HEIGHT)
-    deck.core_properties.title = "回聲課堂｜從自然語言問題找到老師講解的原音位置"
+    deck.core_properties.title = "回聲課堂｜問一句話，找到老師解釋那個觀念的原音"
     deck.core_properties.subject = "神經網路與應用 期末專題"
-    deck.core_properties.keywords = "Whisper, ASR, BM25, RRF, RAG, timestamp, SQLite"
-    cover(deck, lecture, clip)
+    deck.core_properties.keywords = "課堂複習, 可回聽引用, Whisper, BM25, RAG"
+    cover(deck)
+    links = contents(deck)
     audience(deck)
-    alternatives(deck)
-    student_demo(deck, clip)
-    admin_demo(deck)
+    idea(deck)
+    student(deck, lecture, clip)
+    organizer(deck)
     architecture(deck)
-    transcription(deck)
-    retrieval(deck)
-    citations(deck, lecture, clip)
-    experiment(deck, result)
-    measured_results(deck, result)
-    failure(deck)
+    prepare(deck)
+    query(deck)
+    validation(deck, results)
     deployment(deck)
-    pilot_appendix(deck)
-    technical_appendix(deck)
+    search_appendix(deck)
+    records_appendix(deck)
+    for shape, page in links:
+        shape.click_action.target_slide = deck.slides[page - 1]
     deck.save(output)
 
 
