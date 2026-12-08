@@ -1,0 +1,699 @@
+{
+  "corpus": "三段自編合成錄音，參考逐字稿",
+  "segments": 18,
+  "answerable_count": 18,
+  "absent_count": 4,
+  "modes": {
+    "keyword": {
+      "hit_at_1": 16,
+      "hit_at_3": 16,
+      "term_hit_at_1": 9,
+      "paraphrase_hit_at_1": 7,
+      "miss_on_absent": 2,
+      "median_ms": 1.71,
+      "cases": [
+        {
+          "type": "term",
+          "question": "什麼是 dropout？推論時要開嗎？",
+          "expected": "dropout",
+          "results": [
+            "dropout",
+            "normalization"
+          ],
+          "rank": 1
+        },
+        {
+          "type": "term",
+          "question": "L2 正則化的懲罰怎麼算？",
+          "expected": "l2",
+          "results": [
+            "l2",
+            "chapter_intro",
+            "weight_decay"
+          ],
+          "rank": 1
+        },
+        {
+          "type": "term",
+          "question": "早停怎麼決定保留哪組權重？",
+          "expected": "early_stop",
+          "results": [
+            "early_stop",
+            "chapter_intro",
+            "momentum"
+          ],
+          "rank": 1
+        },
+        {
+          "type": "term",
+          "question": "訓練集、驗證集和測試集用途有何不同？",
+          "expected": "split",
+          "results": [
+            "split",
+            "leakage",
+            "threshold"
+          ],
+          "rank": 1
+        },
+        {
+          "type": "term",
+          "question": "資料洩漏和標準化有什麼關係？",
+          "expected": "leakage",
+          "results": [
+            "leakage",
+            "batch",
+            "curves"
+          ],
+          "rank": 1
+        },
+        {
+          "type": "term",
+          "question": "類別不平衡時為什麼看混淆矩陣？",
+          "expected": "imbalanced",
+          "results": [
+            "imbalanced"
+          ],
+          "rank": 1
+        },
+        {
+          "type": "term",
+          "question": "精確率和召回率的分母是什麼？",
+          "expected": "precision_recall",
+          "results": [
+            "precision_recall",
+            "imbalanced"
+          ],
+          "rank": 1
+        },
+        {
+          "type": "term",
+          "question": "學習率太大時有什麼問題？",
+          "expected": "learning_rate",
+          "results": [
+            "learning_rate",
+            "momentum",
+            "split"
+          ],
+          "rank": 1
+        },
+        {
+          "type": "term",
+          "question": "AdamW 怎麼處理權重衰減？",
+          "expected": "weight_decay",
+          "results": [
+            "weight_decay",
+            "l2",
+            "split"
+          ],
+          "rank": 1
+        },
+        {
+          "type": "paraphrase",
+          "question": "老師怎麼解釋模型只記得考古題？",
+          "expected": "memorization",
+          "results": [
+            "chapter_intro",
+            "precision_recall",
+            "curves"
+          ],
+          "rank": null
+        },
+        {
+          "type": "paraphrase",
+          "question": "怎麼從圖發現練習越久，新的題反而做更差？",
+          "expected": "curves",
+          "results": [
+            "curves",
+            "learning_rate"
+          ],
+          "rank": 1
+        },
+        {
+          "type": "paraphrase",
+          "question": "網路每次學太多就先停下來的方式",
+          "expected": "early_stop",
+          "results": [
+            "gradient",
+            "chapter_intro",
+            "batch"
+          ],
+          "rank": null
+        },
+        {
+          "type": "paraphrase",
+          "question": "為什麼讀到留作考試的資料會讓結果不公平？",
+          "expected": "leakage",
+          "results": [
+            "leakage",
+            "batch",
+            "curves"
+          ],
+          "rank": 1
+        },
+        {
+          "type": "paraphrase",
+          "question": "同一位受試者的照片可不可以放在切分後的兩邊？",
+          "expected": "group_split",
+          "results": [
+            "group_split",
+            "memorization"
+          ],
+          "rank": 1
+        },
+        {
+          "type": "paraphrase",
+          "question": "整群都猜成多數那邊，看起來還是考很高分？",
+          "expected": "imbalanced",
+          "results": [
+            "imbalanced"
+          ],
+          "rank": 1
+        },
+        {
+          "type": "paraphrase",
+          "question": "參數要往讓錯誤變小的哪一側走？",
+          "expected": "gradient",
+          "results": [
+            "gradient",
+            "split"
+          ],
+          "rank": 1
+        },
+        {
+          "type": "paraphrase",
+          "question": "小球下坡保留速度的比喻是什麼？",
+          "expected": "momentum",
+          "results": [
+            "momentum",
+            "gradient",
+            "early_stop"
+          ],
+          "rank": 1
+        },
+        {
+          "type": "paraphrase",
+          "question": "正式預測用哪一組平均數和變異數？",
+          "expected": "normalization",
+          "results": [
+            "normalization",
+            "leakage"
+          ],
+          "rank": 1
+        },
+        {
+          "type": "absent",
+          "question": "Transformer 的多頭注意力如何計算？",
+          "expected": null,
+          "results": [],
+          "rank": null
+        },
+        {
+          "type": "absent",
+          "question": "期末考教室在哪裡？",
+          "expected": null,
+          "results": [],
+          "rank": null
+        },
+        {
+          "type": "absent",
+          "question": "今天高鐵末班車是幾點？",
+          "expected": null,
+          "results": [
+            "chapter_intro"
+          ],
+          "rank": null
+        },
+        {
+          "type": "absent",
+          "question": "GAN 的生成器要怎麼更新？",
+          "expected": null,
+          "results": [
+            "weight_decay",
+            "momentum",
+            "learning_rate"
+          ],
+          "rank": null
+        }
+      ]
+    },
+    "semantic": {
+      "hit_at_1": 8,
+      "hit_at_3": 10,
+      "term_hit_at_1": 5,
+      "paraphrase_hit_at_1": 3,
+      "miss_on_absent": 3,
+      "median_ms": 0.98,
+      "cases": [
+        {
+          "type": "term",
+          "question": "什麼是 dropout？推論時要開嗎？",
+          "expected": "dropout",
+          "results": [
+            "dropout"
+          ],
+          "rank": 1
+        },
+        {
+          "type": "term",
+          "question": "L2 正則化的懲罰怎麼算？",
+          "expected": "l2",
+          "results": [
+            "l2"
+          ],
+          "rank": 1
+        },
+        {
+          "type": "term",
+          "question": "早停怎麼決定保留哪組權重？",
+          "expected": "early_stop",
+          "results": [
+            "group_split",
+            "imbalanced",
+            "normalization"
+          ],
+          "rank": null
+        },
+        {
+          "type": "term",
+          "question": "訓練集、驗證集和測試集用途有何不同？",
+          "expected": "split",
+          "results": [
+            "split",
+            "threshold",
+            "leakage"
+          ],
+          "rank": 1
+        },
+        {
+          "type": "term",
+          "question": "資料洩漏和標準化有什麼關係？",
+          "expected": "leakage",
+          "results": [],
+          "rank": null
+        },
+        {
+          "type": "term",
+          "question": "類別不平衡時為什麼看混淆矩陣？",
+          "expected": "imbalanced",
+          "results": [
+            "imbalanced",
+            "dropout",
+            "normalization"
+          ],
+          "rank": 1
+        },
+        {
+          "type": "term",
+          "question": "精確率和召回率的分母是什麼？",
+          "expected": "precision_recall",
+          "results": [
+            "imbalanced",
+            "l2",
+            "weight_decay"
+          ],
+          "rank": null
+        },
+        {
+          "type": "term",
+          "question": "學習率太大時有什麼問題？",
+          "expected": "learning_rate",
+          "results": [
+            "chapter_intro",
+            "batch",
+            "learning_rate"
+          ],
+          "rank": 3
+        },
+        {
+          "type": "term",
+          "question": "AdamW 怎麼處理權重衰減？",
+          "expected": "weight_decay",
+          "results": [
+            "weight_decay",
+            "l2",
+            "gradient"
+          ],
+          "rank": 1
+        },
+        {
+          "type": "paraphrase",
+          "question": "老師怎麼解釋模型只記得考古題？",
+          "expected": "memorization",
+          "results": [
+            "memorization",
+            "chapter_intro",
+            "precision_recall"
+          ],
+          "rank": 1
+        },
+        {
+          "type": "paraphrase",
+          "question": "怎麼從圖發現練習越久，新的題反而做更差？",
+          "expected": "curves",
+          "results": [
+            "memorization",
+            "chapter_intro",
+            "batch"
+          ],
+          "rank": null
+        },
+        {
+          "type": "paraphrase",
+          "question": "網路每次學太多就先停下來的方式",
+          "expected": "early_stop",
+          "results": [],
+          "rank": null
+        },
+        {
+          "type": "paraphrase",
+          "question": "為什麼讀到留作考試的資料會讓結果不公平？",
+          "expected": "leakage",
+          "results": [
+            "memorization",
+            "leakage"
+          ],
+          "rank": 2
+        },
+        {
+          "type": "paraphrase",
+          "question": "同一位受試者的照片可不可以放在切分後的兩邊？",
+          "expected": "group_split",
+          "results": [
+            "group_split"
+          ],
+          "rank": 1
+        },
+        {
+          "type": "paraphrase",
+          "question": "整群都猜成多數那邊，看起來還是考很高分？",
+          "expected": "imbalanced",
+          "results": [
+            "memorization"
+          ],
+          "rank": null
+        },
+        {
+          "type": "paraphrase",
+          "question": "參數要往讓錯誤變小的哪一側走？",
+          "expected": "gradient",
+          "results": [
+            "dropout",
+            "weight_decay",
+            "momentum"
+          ],
+          "rank": null
+        },
+        {
+          "type": "paraphrase",
+          "question": "小球下坡保留速度的比喻是什麼？",
+          "expected": "momentum",
+          "results": [
+            "momentum"
+          ],
+          "rank": 1
+        },
+        {
+          "type": "paraphrase",
+          "question": "正式預測用哪一組平均數和變異數？",
+          "expected": "normalization",
+          "results": [],
+          "rank": null
+        },
+        {
+          "type": "absent",
+          "question": "Transformer 的多頭注意力如何計算？",
+          "expected": null,
+          "results": [
+            "dropout",
+            "curves",
+            "weight_decay"
+          ],
+          "rank": null
+        },
+        {
+          "type": "absent",
+          "question": "期末考教室在哪裡？",
+          "expected": null,
+          "results": [],
+          "rank": null
+        },
+        {
+          "type": "absent",
+          "question": "今天高鐵末班車是幾點？",
+          "expected": null,
+          "results": [],
+          "rank": null
+        },
+        {
+          "type": "absent",
+          "question": "GAN 的生成器要怎麼更新？",
+          "expected": null,
+          "results": [],
+          "rank": null
+        }
+      ]
+    },
+    "hybrid": {
+      "hit_at_1": 14,
+      "hit_at_3": 17,
+      "term_hit_at_1": 8,
+      "paraphrase_hit_at_1": 6,
+      "miss_on_absent": 1,
+      "median_ms": 2.76,
+      "cases": [
+        {
+          "type": "term",
+          "question": "什麼是 dropout？推論時要開嗎？",
+          "expected": "dropout",
+          "results": [
+            "dropout",
+            "normalization"
+          ],
+          "rank": 1
+        },
+        {
+          "type": "term",
+          "question": "L2 正則化的懲罰怎麼算？",
+          "expected": "l2",
+          "results": [
+            "l2",
+            "chapter_intro",
+            "weight_decay"
+          ],
+          "rank": 1
+        },
+        {
+          "type": "term",
+          "question": "早停怎麼決定保留哪組權重？",
+          "expected": "early_stop",
+          "results": [
+            "early_stop",
+            "group_split",
+            "chapter_intro"
+          ],
+          "rank": 1
+        },
+        {
+          "type": "term",
+          "question": "訓練集、驗證集和測試集用途有何不同？",
+          "expected": "split",
+          "results": [
+            "split",
+            "leakage",
+            "threshold"
+          ],
+          "rank": 1
+        },
+        {
+          "type": "term",
+          "question": "資料洩漏和標準化有什麼關係？",
+          "expected": "leakage",
+          "results": [
+            "leakage",
+            "batch",
+            "curves"
+          ],
+          "rank": 1
+        },
+        {
+          "type": "term",
+          "question": "類別不平衡時為什麼看混淆矩陣？",
+          "expected": "imbalanced",
+          "results": [
+            "imbalanced",
+            "dropout",
+            "normalization"
+          ],
+          "rank": 1
+        },
+        {
+          "type": "term",
+          "question": "精確率和召回率的分母是什麼？",
+          "expected": "precision_recall",
+          "results": [
+            "imbalanced",
+            "precision_recall",
+            "l2"
+          ],
+          "rank": 2
+        },
+        {
+          "type": "term",
+          "question": "學習率太大時有什麼問題？",
+          "expected": "learning_rate",
+          "results": [
+            "learning_rate",
+            "chapter_intro",
+            "batch"
+          ],
+          "rank": 1
+        },
+        {
+          "type": "term",
+          "question": "AdamW 怎麼處理權重衰減？",
+          "expected": "weight_decay",
+          "results": [
+            "weight_decay",
+            "l2",
+            "gradient"
+          ],
+          "rank": 1
+        },
+        {
+          "type": "paraphrase",
+          "question": "老師怎麼解釋模型只記得考古題？",
+          "expected": "memorization",
+          "results": [
+            "chapter_intro",
+            "precision_recall",
+            "memorization"
+          ],
+          "rank": 3
+        },
+        {
+          "type": "paraphrase",
+          "question": "怎麼從圖發現練習越久，新的題反而做更差？",
+          "expected": "curves",
+          "results": [
+            "curves",
+            "memorization",
+            "chapter_intro"
+          ],
+          "rank": 1
+        },
+        {
+          "type": "paraphrase",
+          "question": "網路每次學太多就先停下來的方式",
+          "expected": "early_stop",
+          "results": [
+            "gradient",
+            "chapter_intro",
+            "batch"
+          ],
+          "rank": null
+        },
+        {
+          "type": "paraphrase",
+          "question": "為什麼讀到留作考試的資料會讓結果不公平？",
+          "expected": "leakage",
+          "results": [
+            "leakage",
+            "memorization",
+            "batch"
+          ],
+          "rank": 1
+        },
+        {
+          "type": "paraphrase",
+          "question": "同一位受試者的照片可不可以放在切分後的兩邊？",
+          "expected": "group_split",
+          "results": [
+            "group_split",
+            "memorization"
+          ],
+          "rank": 1
+        },
+        {
+          "type": "paraphrase",
+          "question": "整群都猜成多數那邊，看起來還是考很高分？",
+          "expected": "imbalanced",
+          "results": [
+            "imbalanced",
+            "memorization"
+          ],
+          "rank": 1
+        },
+        {
+          "type": "paraphrase",
+          "question": "參數要往讓錯誤變小的哪一側走？",
+          "expected": "gradient",
+          "results": [
+            "dropout",
+            "gradient",
+            "split"
+          ],
+          "rank": 2
+        },
+        {
+          "type": "paraphrase",
+          "question": "小球下坡保留速度的比喻是什麼？",
+          "expected": "momentum",
+          "results": [
+            "momentum",
+            "gradient",
+            "early_stop"
+          ],
+          "rank": 1
+        },
+        {
+          "type": "paraphrase",
+          "question": "正式預測用哪一組平均數和變異數？",
+          "expected": "normalization",
+          "results": [
+            "normalization",
+            "leakage"
+          ],
+          "rank": 1
+        },
+        {
+          "type": "absent",
+          "question": "Transformer 的多頭注意力如何計算？",
+          "expected": null,
+          "results": [
+            "dropout",
+            "curves",
+            "weight_decay"
+          ],
+          "rank": null
+        },
+        {
+          "type": "absent",
+          "question": "期末考教室在哪裡？",
+          "expected": null,
+          "results": [],
+          "rank": null
+        },
+        {
+          "type": "absent",
+          "question": "今天高鐵末班車是幾點？",
+          "expected": null,
+          "results": [
+            "chapter_intro"
+          ],
+          "rank": null
+        },
+        {
+          "type": "absent",
+          "question": "GAN 的生成器要怎麼更新？",
+          "expected": null,
+          "results": [
+            "weight_decay",
+            "momentum",
+            "learning_rate"
+          ],
+          "rank": null
+        }
+      ]
+    }
+  }
+}
