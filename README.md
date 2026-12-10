@@ -22,9 +22,9 @@
 
 ### Linux 離線 DEMO
 
-將 `Intra-Linux-x86_64.tar.gz` 帶到 Linux x86_64 電腦，解壓縮到可寫入的目錄，再進入 `Intra-Linux-x86_64` 執行 `./start.sh`。壓縮檔含執行所需的 Python、套件、中文檢索模型及編譯後的網頁。啟動完成後，用瀏覽器開啟終端機印出的前後台網址。
+從 [GitHub 下載 Linux 離線包](https://github.com/rico0519/AI-lab/releases/download/linux-demo-v1/Intra-Linux-x86_64-v1.tar.gz)。在新的 Linux x86_64 電腦上解壓縮，進入 `Intra-Linux-x86_64` 後執行 `./start.sh --open`。壓縮檔含 Python、套件、中文檢索模型和編譯後的網頁。服務就緒後會嘗試開啟本機瀏覽器，前後台網址也會印在終端機。
 
-按 Ctrl+C 結束。已完成一輪示範時，可執行 `./start.sh --fresh` 建立一份從初始狀態開始的自編資料庫。預設使用本機 3000 埠，有其他程式使用時會另外選一個本機埠並印出網址。
+按 Ctrl+C 結束。已完成一輪示範時，可執行 `./start.sh --open --fresh` 建立一份從初始狀態開始的自編資料庫。預設使用本機 3000 埠，有其他程式使用時會另外選一個本機埠並印出網址。
 
 在 Linux x86_64 建置此壓縮檔時，先建好 `web/dist`，再使用有 `uv` 的建置環境執行 `python3 scripts/build_linux_demo.py`。成品會輸出到 `dist/`。
 
