@@ -3,6 +3,7 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 data/
+/dist/
 .env
 web/node_modules/
 web/dist/
