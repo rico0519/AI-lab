@@ -1,12 +1,18 @@
 import json
 import sqlite3
-from uuid import uuid4
+from typing import Annotated
 
 from fastapi import HTTPException
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, NaiveDatetime, StringConstraints, field_validator
 
-from .database import active_sources, connect, encode_source, now, source_row
-from .retrieval import best_source, compact, split_questions
+from .database import connect, encode_source, now, source_row
+from .retrieval import compact
+
+CustomerId = Annotated[str, StringConstraints(pattern=r"^C-[0-9]{3}$")]
+
+
+class Access(BaseModel):
+    customer_ids: list[CustomerId] = Field(max_length=32)
 
 
 class Draft(BaseModel):
@@ -15,8 +21,7 @@ class Draft(BaseModel):
     body: str = Field(min_length=5, max_length=3000)
     reference: str = Field(min_length=2, max_length=160)
     tags: list[str] = Field(min_length=1, max_length=12)
-    issue_id: int | None = Field(default=None, ge=1)
-    source_id: int | None = Field(default=None, ge=1)
+    record_at: NaiveDatetime
 
     @field_validator("title", "prompt", "body", "reference", mode="before")
     @classmethod
@@ -32,6 +37,10 @@ class Draft(BaseModel):
         return cleaned
 
 
+class NewDraft(Draft):
+    source_id: int = Field(ge=1)
+
+
 class DraftEdit(Draft):
     revision: int = Field(ge=1)
 
@@ -40,89 +49,73 @@ class Publish(BaseModel):
     revision: int = Field(ge=1)
 
 
-def get_source(db, source_id):
+def get_source(db, source_id, include_vector=False):
     result = db.execute("SELECT * FROM sources WHERE id=?", (source_id,)).fetchone()
     if not result:
-        raise HTTPException(404, "找不到這份課程資料。")
-    return source_row(result, include_vector=True)
+        raise HTTPException(404, "找不到這筆工單紀錄。")
+    return source_row(result, include_vector=include_vector)
 
 
 def draft_values(payload):
-    encoded = encode_source(payload.model_dump())
     return (
         payload.title, payload.prompt, json.dumps(payload.tags, ensure_ascii=False),
-        payload.body, payload.reference, json.dumps(encoded) if encoded else None,
+        payload.body, payload.reference, payload.record_at.isoformat(timespec="minutes"),
+        encode_source(payload.model_dump()),
     )
 
 
-def submit_issue(question):
-    parts = split_questions(question)
-    if len(parts) != 1:
-        raise HTTPException(422, "請從查詢結果選一題送助教確認。")
-    question = parts[0]
-    normalized = compact(question)
-    if not normalized:
-        raise HTTPException(422, "請輸入要確認的問題。")
-    with connect() as db:
-        db.execute("BEGIN IMMEDIATE")
-        if best_source(question, active_sources(db)):
-            raise HTTPException(409, "這題已有可搜尋的正式資料。請重新查詢。")
-        at = now()
-        row = db.execute(
-            """INSERT INTO issues(question, normalized, created_at, updated_at) VALUES (?, ?, ?, ?)
-               ON CONFLICT(normalized) DO UPDATE SET count=count+1, updated_at=excluded.updated_at,
-               status='open' RETURNING id, question, count, status""",
-            (question, normalized, at, at),
-        ).fetchone()
-        return dict(row)
+def active_record(db, series):
+    return db.execute(
+        "SELECT version, record_at FROM sources WHERE series=? AND state='published'", (series,)
+    ).fetchone()
+
+
+def record_is_newer(record_at, active):
+    if active is None or record_at <= active["record_at"]:
+        raise HTTPException(409, "草稿紀錄時間要晚於目前生效的紀錄時間。")
+
+
+def record_event(db, action, role, subject):
+    db.execute("INSERT INTO audit(action, role, subject, at) VALUES (?, ?, ?, ?)",
+               (action, role, str(subject), now()))
 
 
 def create_draft(payload, role):
     values = draft_values(payload)
     with connect() as db:
         db.execute("BEGIN IMMEDIATE")
-        if payload.source_id:
-            base = get_source(db, payload.source_id)
-            if base["state"] != "published":
-                raise HTTPException(409, "請從生效中的版本建立新版。")
-            series, version = base["series"], base["version"] + 1
-        else:
-            series, version = uuid4().hex, 1
-        if payload.issue_id:
-            issue = db.execute("SELECT status FROM issues WHERE id=?", (payload.issue_id,)).fetchone()
-            if issue is None or issue["status"] != "open":
-                raise HTTPException(409, "找不到尚待處理的問題。")
-        at = now()
+        base = get_source(db, payload.source_id)
+        if base["state"] != "published":
+            raise HTTPException(409, "請從生效中的工單紀錄建立新版。")
+        record_is_newer(values[5], base)
         try:
-            record = db.execute(
-                """INSERT INTO sources(series, version, state, title, prompt, tags, body, reference,
-                   vector, issue_id, created_at) VALUES (?,?,'draft',?,?,?,?,?,?,?,?) RETURNING id""",
-                (series, version, *values, payload.issue_id, at),
+            row = db.execute(
+                """INSERT INTO sources(series,customer_id,ticket_id,version,state,title,prompt,
+                   tags,body,reference,record_at,vector,created_at)
+                   VALUES (?,?,?,?,'draft',?,?,?,?,?,?,?,?) RETURNING id""",
+                (base["series"], base["customer_id"], base["ticket_id"], base["version"] + 1,
+                 *values, now()),
             ).fetchone()
         except sqlite3.IntegrityError as error:
-            raise HTTPException(409, "已經有一份草稿，請在待發布清單中編輯。") from error
-        db.execute("INSERT INTO audit(action, role, source_id, at) VALUES ('drafted',?,?,?)",
-                   (role, record["id"], at))
-        return get_source(db, record["id"])
+            raise HTTPException(409, "這張工單已有待發布草稿。請開啟並編輯該草稿。") from error
+        record_event(db, "drafted", role, row["id"])
+        return get_source(db, row["id"])
 
 
 def edit_draft(source_id, payload, role):
     values = draft_values(payload)
     with connect() as db:
-        changed = db.execute(
-            """UPDATE sources SET title=?, prompt=?, tags=?, body=?, reference=?, vector=?,
-               revision=revision+1 WHERE id=? AND state='draft' AND revision=?""",
-            (*values, source_id, payload.revision),
-        )
-        if changed.rowcount != 1:
+        db.execute("BEGIN IMMEDIATE")
+        existing = get_source(db, source_id)
+        if existing["state"] != "draft" or existing["revision"] != payload.revision:
             raise HTTPException(409, "草稿已更新或發布，請重新整理。")
-        db.execute("INSERT INTO audit(action, role, source_id, at) VALUES ('edited',?,?,?)",
-                   (role, source_id, now()))
+        record_is_newer(values[5], active_record(db, existing["series"]))
+        db.execute(
+            """UPDATE sources SET title=?, prompt=?, tags=?, body=?, reference=?, record_at=?,
+               vector=?, revision=revision+1 WHERE id=?""", (*values, source_id)
+        )
+        record_event(db, "edited", role, source_id)
         return get_source(db, source_id)
-
-
-def candidate_corpus(sources, draft):
-    return [source for source in sources if source["series"] != draft["series"]] + [draft]
 
 
 def publish(source_id, revision, role):
@@ -131,24 +124,26 @@ def publish(source_id, revision, role):
         draft = get_source(db, source_id)
         if draft["state"] != "draft" or draft["revision"] != revision:
             raise HTTPException(409, "草稿已更新或發布，請重新整理。")
-        current = db.execute(
-            "SELECT version FROM sources WHERE series=? AND state='published'", (draft["series"],)
-        ).fetchone()
-        if (current["version"] if current else 0) != draft["version"] - 1:
-            raise HTTPException(409, "來源已有較新的版本。")
-        if draft["issue_id"]:
-            issue = db.execute(
-                "SELECT question FROM issues WHERE id=?", (draft["issue_id"],)
-            ).fetchone()
-            match = best_source(issue["question"], candidate_corpus(active_sources(db), draft))
-            if match is None or match["id"] != source_id:
-                raise HTTPException(409, "待答問題還無法查到這份草稿。請調整適用問題或搜尋詞，再請老師確認。")
+        active = active_record(db, draft["series"])
+        record_is_newer(draft["record_at"], active)
+        if active["version"] != draft["version"] - 1:
+            raise HTTPException(409, "工單已有較新的版本。")
         db.execute("UPDATE sources SET state='archived' WHERE series=? AND state='published'",
                    (draft["series"],))
-        at = now()
-        db.execute("UPDATE sources SET state='published', published_at=? WHERE id=?", (at, source_id))
-        if draft["issue_id"]:
-            db.execute("UPDATE issues SET status='resolved', updated_at=? WHERE id=?", (at, draft["issue_id"]))
-        db.execute("INSERT INTO audit(action, role, source_id, at) VALUES ('published',?,?,?)",
-                   (role, source_id, at))
+        db.execute("UPDATE sources SET state='published', published_at=? WHERE id=?", (now(), source_id))
+        record_event(db, "published", role, source_id)
         return get_source(db, source_id)
+
+
+def update_access(agent, changes, actor):
+    selected = sorted(set(changes))
+    with connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        available = {row["id"] for row in db.execute("SELECT id FROM customers")}
+        if not set(selected).issubset(available):
+            raise HTTPException(422, "名單內有不存在的客戶群組。")
+        db.execute("DELETE FROM customer_access WHERE role=?", (agent,))
+        db.executemany("INSERT INTO customer_access VALUES (?,?)",
+                       [(agent, customer) for customer in selected])
+        record_event(db, "access_updated", actor, json.dumps({"role": agent, "customer_ids": selected}))
+    return {"role": agent, "customer_ids": selected}

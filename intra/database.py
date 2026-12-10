@@ -4,7 +4,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 
 from . import config
-from .fixtures import SOURCES
+from .fixtures import CUSTOMERS, GRANTS, SOURCES
 from .retrieval import embed
 
 SCHEMA = """
@@ -12,18 +12,20 @@ CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value TEXT NOT NULL
 );
-CREATE TABLE IF NOT EXISTS issues (
-    id INTEGER PRIMARY KEY,
-    question TEXT NOT NULL,
-    normalized TEXT NOT NULL UNIQUE,
-    count INTEGER NOT NULL DEFAULT 1 CHECK(count >= 1),
-    status TEXT NOT NULL DEFAULT 'open' CHECK(status IN ('open', 'resolved')),
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
+CREATE TABLE IF NOT EXISTS customers (
+    id TEXT PRIMARY KEY,
+    label TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS customer_access (
+    role TEXT NOT NULL CHECK(role IN ('agent_a', 'agent_b')),
+    customer_id TEXT NOT NULL REFERENCES customers(id),
+    PRIMARY KEY(role, customer_id)
 );
 CREATE TABLE IF NOT EXISTS sources (
     id INTEGER PRIMARY KEY,
     series TEXT NOT NULL,
+    customer_id TEXT NOT NULL REFERENCES customers(id),
+    ticket_id TEXT NOT NULL,
     version INTEGER NOT NULL CHECK(version > 0),
     state TEXT NOT NULL CHECK(state IN ('draft', 'published', 'archived')),
     title TEXT NOT NULL,
@@ -31,29 +33,32 @@ CREATE TABLE IF NOT EXISTS sources (
     tags TEXT NOT NULL,
     body TEXT NOT NULL,
     reference TEXT NOT NULL,
+    record_at TEXT NOT NULL,
     vector TEXT,
-    issue_id INTEGER REFERENCES issues(id),
     revision INTEGER NOT NULL DEFAULT 1,
     created_at TEXT NOT NULL,
     published_at TEXT,
-    UNIQUE(series, version)
+    UNIQUE(series, version),
+    UNIQUE(customer_id, ticket_id, version)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS source_live ON sources(series) WHERE state='published';
 CREATE UNIQUE INDEX IF NOT EXISTS source_draft ON sources(series) WHERE state='draft';
-CREATE UNIQUE INDEX IF NOT EXISTS issue_draft ON sources(issue_id) WHERE state='draft' AND issue_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS customer_source ON sources(customer_id, state);
 CREATE TABLE IF NOT EXISTS sessions (
     digest TEXT PRIMARY KEY,
-    role TEXT NOT NULL CHECK(role IN ('assistant', 'teacher')),
+    role TEXT NOT NULL CHECK(role IN ('agent_a', 'agent_b', 'supervisor', 'it')),
     expires INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS audit (
     id INTEGER PRIMARY KEY,
     action TEXT NOT NULL,
     role TEXT NOT NULL,
-    source_id INTEGER NOT NULL REFERENCES sources(id),
+    subject TEXT NOT NULL,
     at TEXT NOT NULL
 );
 """
+
+CITATION_COLUMNS = "id, title, reference, version, published_at, customer_id, ticket_id, record_at"
 
 
 def now():
@@ -62,7 +67,7 @@ def now():
 
 @contextmanager
 def connect():
-    db = sqlite3.connect(config.DATA / "intra.sqlite3", timeout=10)
+    db = sqlite3.connect(config.DATA / "enterprise.sqlite3", timeout=10)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys=ON")
     try:
@@ -73,7 +78,9 @@ def connect():
 
 
 def encode_source(item):
-    return embed(" ".join([item["title"], item["prompt"], " ".join(item["tags"]), item["body"]]))
+    text = " ".join([item["title"], item["prompt"], " ".join(item["tags"]), item["body"]])
+    vector = embed(text)
+    return json.dumps(vector) if vector else None
 
 
 def initialize():
@@ -83,18 +90,21 @@ def initialize():
         db.executescript(SCHEMA)
         if not config.DEMO or db.execute("SELECT 1 FROM settings WHERE key='demo_seeded'").fetchone():
             return
-        encoded = [(item, encode_source(item)) for item in SOURCES]
+        vectors = [encode_source(source) for source in SOURCES]
         db.execute("BEGIN IMMEDIATE")
         if db.execute("SELECT 1 FROM settings WHERE key='demo_seeded'").fetchone():
             return
-        at = now()
-        for item, vec in encoded:
+        moment = now()
+        db.executemany("INSERT INTO customers VALUES (?,?)", CUSTOMERS)
+        db.executemany("INSERT INTO customer_access VALUES (?,?)", GRANTS)
+        for source, vector in zip(SOURCES, vectors, strict=True):
             db.execute(
-                """INSERT INTO sources(series, version, state, title, prompt, tags, body,
-                   reference, vector, created_at, published_at)
-                   VALUES (?,1,'published',?,?,?,?,?,?,?,?)""",
-                (item["series"], item["title"], item["prompt"], json.dumps(item["tags"], ensure_ascii=False),
-                 item["body"], item["reference"], json.dumps(vec) if vec else None, at, at),
+                """INSERT INTO sources(series, customer_id, ticket_id, version, state,
+                   title, prompt, tags, body, reference, record_at, vector, created_at, published_at)
+                   VALUES (:series,:customer_id,:ticket_id,:version,:state,:title,:prompt,:tags,
+                           :body,:reference,:record_at,:vector,:created_at,:published_at)""",
+                {**source, "tags": json.dumps(source["tags"], ensure_ascii=False), "vector": vector,
+                 "created_at": moment, "published_at": moment if source["state"] == "published" else None},
             )
         db.execute("INSERT INTO settings VALUES ('demo_seeded', '1')")
 
@@ -108,8 +118,16 @@ def source_row(row, include_vector=False):
     return result
 
 
-def active_sources(db):
-    return [
-        source_row(row, include_vector=True)
-        for row in db.execute("SELECT * FROM sources WHERE state='published' ORDER BY id")
-    ]
+def customer_ids(db, role):
+    return [row["customer_id"] for row in db.execute(
+        "SELECT customer_id FROM customer_access WHERE role=? ORDER BY customer_id", (role,)
+    )]
+
+
+def readable_sources(db, role):
+    rows = db.execute(
+        """SELECT sources.* FROM sources
+           JOIN customer_access ON customer_access.customer_id=sources.customer_id
+           WHERE customer_access.role=? AND state='published' ORDER BY id""", (role,)
+    )
+    return [source_row(row, include_vector=True) for row in rows]

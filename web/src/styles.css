@@ -57,8 +57,7 @@ label + input, label + textarea, label input, label textarea { margin-top: 6px; 
 .message { border-block-start: 1px solid var(--rule); margin: 13px 0 5px; padding: 10px 0 1px; color: var(--ink); font-size: .88rem; line-height: 1.5; }
 .error { color: var(--accent); }
 
-.student-layout { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(240px, 1fr); gap: clamp(28px, 6vw, 85px); }
-.student-layout .page-heading { padding-bottom: 29px; }
+.support-layout { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(240px, 1fr); gap: clamp(28px, 6vw, 85px); }
 .question-form { border-top: 1px solid var(--ink); padding-top: 16px; }
 .question-form textarea { font-size: 1.1rem; line-height: 1.55; }
 .form-actions, .answer-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 13px; }
@@ -73,11 +72,13 @@ label + input, label + textarea, label input, label textarea { margin-top: 6px; 
 .answer-heading > span { flex-shrink: 0; font-size: .76rem; }
 .passage { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.67; margin: 8px 0 11px; }
 .answer-reference { display: flex; flex-wrap: wrap; gap: 6px 13px; align-items: baseline; font-size: .79rem; color: var(--muted); }
-.course-sidebar { align-self: start; border-top: 1px solid var(--ink); margin-top: 73px; padding-top: 13px; }
-.course-sidebar > p { margin-top: 14px; font-size: .87rem; }
+.case-sidebar { align-self: start; border-top: 1px solid var(--ink); padding-top: 13px; }
+.scope-list { color: var(--accent); font-size: .84rem; font-variant-numeric: tabular-nums; margin-top: 8px; }
+.empty-note { margin: 10px 0; font-size: .87rem; }
 .sources-list, .queue { list-style: none; padding: 0; margin: 10px 0 0; }
 .sources-list li, .queue li { border-bottom: 1px solid var(--light-rule); }
 .source-button, .queue-row { display: flex; justify-content: space-between; gap: 10px; width: 100%; text-align: left; border: 0; background: transparent; color: var(--ink); padding: 11px 1px; font-size: .91rem; }
+.source-button small { display: block; margin-top: 3px; color: var(--muted); font-size: .75rem; }
 .source-button .muted { flex-shrink: 0; font-size: .76rem; }
 .selected-source { margin-top: 24px; padding-top: 12px; border-top: 1px solid var(--accent); }
 .selected-source p { font-size: .85rem; margin-top: 6px; }
@@ -105,9 +106,6 @@ label + input, label + textarea, label input, label textarea { margin-top: 6px; 
 .queue-row { align-items: baseline; line-height: 1.45; overflow-wrap: anywhere; }
 .queue-row small, .releases td small, .releases th small { display: block; margin-top: 3px; font-size: .75rem; color: var(--muted); font-weight: 400; }
 .queue-row[aria-current="true"] { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--accent); }
-.resolved { margin-top: 12px; font-size: .82rem; color: var(--muted); }
-.resolved summary { cursor: pointer; }
-.resolved ul { padding-left: 21px; line-height: 1.9; }
 .editor { border-block-start: 1px solid var(--ink); padding-top: 10px; min-height: 215px; }
 .editor > h2 { font: 700 1.5rem var(--serif); color: var(--ink); }
 .linked-question { border-bottom: 1px solid var(--light-rule); padding: 7px 0 10px; color: var(--accent); font-size: .91rem; overflow-wrap: anywhere; }
@@ -121,11 +119,16 @@ label + input, label + textarea, label input, label textarea { margin-top: 6px; 
 .approval { border-block-start: 1px solid var(--rule); margin-top: 16px; padding-top: 12px; display: flex; gap: 11px; flex-wrap: wrap; align-items: baseline; }
 .approval p { font-size: .86rem; }
 .releases { margin-top: 32px; }
-.releases table { width: 100%; border-collapse: collapse; text-align: left; font-size: .86rem; line-height: 1.42; }
-.releases th, .releases td { padding: 8px 9px 8px 0; border-bottom: 1px solid var(--light-rule); }
-.releases thead th { color: var(--muted); font-size: .77rem; }
-.releases tbody th { text-align: left; font-weight: 650; }
-.releases td:not(:first-of-type) { white-space: nowrap; }
+.table-scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; text-align: left; font-size: .86rem; line-height: 1.42; }
+th, td { padding: 8px 9px 8px 0; border-bottom: 1px solid var(--light-rule); }
+thead th { color: var(--muted); font-size: .77rem; }
+tbody th { text-align: left; font-weight: 650; }
+td { white-space: nowrap; }
+.access-section th small { display: block; margin-top: 3px; font-weight: 400; }
+.access-section table { max-width: 760px; }
+.access-section td:first-child { padding-right: 18px; }
+.access-section input[type="checkbox"] { width: 17px; height: 17px; accent-color: var(--ink); }
 
 @media (max-width: 760px) {
   .shell { width: calc(100% - 36px); }
@@ -134,8 +137,7 @@ label + input, label + textarea, label input, label textarea { margin-top: 6px; 
   .wordmark { font-size: 1.58rem; }
   nav { gap: 12px; font-size: .75rem; }
   .page-heading { padding-top: 34px; }
-  .student-layout, .workbench { grid-template-columns: 1fr; gap: 27px; }
-  .course-sidebar { margin-top: 0; }
+  .support-layout, .workbench { grid-template-columns: 1fr; gap: 27px; }
   .admin-heading { align-items: start; flex-direction: column; }
   .editor { min-height: 90px; }
   .footer { margin-top: 48px; }

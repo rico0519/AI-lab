@@ -1,26 +1,25 @@
 from contextlib import asynccontextmanager
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, StringConstraints
 
-from . import auth, config, generation, retrieval, workflow
-from .database import active_sources, connect, initialize, source_row
+from . import auth, config, query, retrieval, workflow
+from .database import CITATION_COLUMNS, connect, customer_ids, initialize, readable_sources, source_row
 from .fixtures import EXAMPLES
 
 PROMPT = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=500)]
 DIST = config.ROOT / "web/dist"
+AGENT = Annotated[str, Depends(auth.agent)]
 STAFF = Annotated[str, Depends(auth.staff)]
+SUPERVISOR = Annotated[str, Depends(auth.supervisor)]
+IT = Annotated[str, Depends(auth.it)]
 
 
 class Ask(BaseModel):
     question: PROMPT
-
-
-def limited(source):
-    return {key: value for key, value in source.items() if key != "vector"}
 
 
 @asynccontextmanager
@@ -30,12 +29,12 @@ async def lifespan(app):
 
 
 def create_app():
-    app = FastAPI(title="Intra AI知識助理 API", lifespan=lifespan)
+    app = FastAPI(title=config.APP_NAME + " API", lifespan=lifespan)
 
     @app.get("/api/info")
     def info():
         return {
-            "course": config.COURSE_TITLE,
+            "name": config.APP_NAME,
             "demo": config.DEMO,
             "examples": EXAMPLES if config.DEMO else [],
             "semantic": retrieval.model() is not None,
@@ -44,96 +43,104 @@ def create_app():
 
     @app.get("/api/session")
     def session(request: Request):
-        return {"role": auth.role_for(request), "demo": config.DEMO}
+        return auth.session_data(auth.role_for(request))
 
     @app.post("/api/session")
-    def login(body: auth.Login, response: Response):
-        return auth.start_session(body, response)
+    def login(body: auth.Login, request: Request, response: Response):
+        return auth.start_session(body, request, response)
 
     @app.delete("/api/session")
     def logout(request: Request, response: Response):
         return auth.end_session(request, response)
 
     @app.get("/api/sources")
-    def public_sources():
+    def public_sources(role: AGENT):
         with connect() as db:
-            return [
-                dict(row) for row in db.execute(
-                    """SELECT id, title, reference, version, published_at FROM sources
-                       WHERE state='published' ORDER BY published_at DESC, id DESC"""
-                )
-            ]
+            rows = db.execute(
+                f"""SELECT {CITATION_COLUMNS} FROM sources
+                    WHERE state='published' AND customer_id IN (
+                        SELECT customer_id FROM customer_access WHERE role=?
+                    ) ORDER BY record_at DESC, id DESC""", (role,)
+            )
+            return [dict(row) for row in rows]
 
     @app.get("/api/sources/{source_id}")
-    def public_source(source_id: int):
+    def public_source(source_id: int, role: AGENT):
         with connect() as db:
             row = db.execute(
-                """SELECT id, title, reference, body, version, published_at FROM sources
-                   WHERE id=? AND state='published'""", (source_id,)
+                f"""SELECT {CITATION_COLUMNS}, body FROM sources
+                    WHERE id=? AND state='published' AND customer_id IN (
+                        SELECT customer_id FROM customer_access WHERE role=?
+                    )""", (source_id, role)
             ).fetchone()
         if row is None:
-            raise HTTPException(404, "這份來源尚未發布，或已有更新的版本。")
+            raise HTTPException(404, "這個帳號的查閱範圍內沒有這筆生效紀錄。")
         return dict(row)
 
     @app.post("/api/ask")
-    def ask(body: Ask):
+    def ask(body: Ask, role: AGENT):
         with connect() as db:
-            sources = active_sources(db)
-        parts = [
-            generation.render_part(question, source, enabled=True)
-            for question, source in retrieval.match_parts(body.question, sources)
-        ]
+            db.execute("BEGIN")
+            scope = set(customer_ids(db, role))
+            sources = readable_sources(db, role)
+        parts = query.evaluate(body.question, scope, sources, enabled=True)
         if not parts:
             raise HTTPException(422, "請輸入完整問題。")
         return {"parts": parts}
 
-    @app.post("/api/issues", status_code=201)
-    def submit(body: Ask):
-        return workflow.submit_issue(body.question)
-
     @app.get("/api/admin/workbench")
     def workbench(role: STAFF):
         with connect() as db:
-            issues = [
-                dict(row) for row in db.execute(
-                    """SELECT i.*, s.id AS draft_id FROM issues i
-                       LEFT JOIN sources s ON i.id=s.issue_id AND s.state='draft'
-                       ORDER BY i.status, i.updated_at DESC LIMIT 120"""
-                )
-            ]
-            sources = [source_row(row) for row in db.execute(
-                "SELECT * FROM sources ORDER BY id DESC LIMIT 180"
-            )]
-        return {"role": role, "issues": issues, "sources": sources}
+            db.execute("BEGIN")
+            customers = [dict(row) for row in db.execute("SELECT id, label FROM customers ORDER BY id")]
+            sources = []
+            grants = []
+            if role == "supervisor":
+                sources = [source_row(row) for row in db.execute("SELECT * FROM sources ORDER BY id DESC")]
+            else:
+                grants = [{"role": agent, "customer_ids": customer_ids(db, agent)} for agent in auth.AGENTS]
+        return {"role": role, "customers": customers, "sources": sources, "grants": grants}
+
+    @app.put("/api/admin/access/{agent_role}")
+    def access(agent_role: Literal["agent_a", "agent_b"], body: workflow.Access, role: IT):
+        return workflow.update_access(agent_role, body.customer_ids, role)
 
     @app.post("/api/admin/drafts", status_code=201)
-    def create_draft(body: workflow.Draft, role: STAFF):
-        return limited(workflow.create_draft(body, role))
+    def create_draft(body: workflow.NewDraft, role: SUPERVISOR):
+        return workflow.create_draft(body, role)
 
     @app.patch("/api/admin/drafts/{source_id}")
-    def edit_draft(source_id: int, body: workflow.DraftEdit, role: STAFF):
-        return limited(workflow.edit_draft(source_id, body, role))
+    def edit_draft(source_id: int, body: workflow.DraftEdit, role: SUPERVISOR):
+        return workflow.edit_draft(source_id, body, role)
 
     @app.post("/api/admin/drafts/{source_id}/preview")
-    def preview(source_id: int, body: Ask, role: STAFF):
+    def preview(source_id: int, body: Ask, role: SUPERVISOR):
         with connect() as db:
             db.execute("BEGIN")
-            draft = workflow.get_source(db, source_id)
+            draft = workflow.get_source(db, source_id, include_vector=True)
             if draft["state"] != "draft":
-                raise HTTPException(409, "只能預覽尚未發布的草稿。")
-            sources = active_sources(db)
-        proposed = workflow.candidate_corpus(sources, draft)
-
-        def view(corpus):
-            return [generation.render_part(q, source, enabled=False)
-                    for q, source in retrieval.match_parts(body.question, corpus)]
-
-        return {"current": view(sources), "proposed": view(proposed)}
+                raise HTTPException(409, "只能預覽未發布草稿。")
+            scope = {draft["customer_id"]}
+            current = [source_row(row, include_vector=True) for row in db.execute(
+                "SELECT * FROM sources WHERE state='published' AND customer_id=? ORDER BY id",
+                (draft["customer_id"],),
+            )]
+        proposed = [source for source in current if source["series"] != draft["series"]] + [draft]
+        return {
+            "current": query.evaluate(body.question, scope, current, enabled=False),
+            "proposed": query.evaluate(body.question, scope, proposed, enabled=False),
+        }
 
     @app.post("/api/admin/drafts/{source_id}/publish")
-    def publish(source_id: int, body: workflow.Publish, role: STAFF):
-        auth.teacher(role)
-        return limited(workflow.publish(source_id, body.revision, role))
+    def publish(source_id: int, body: workflow.Publish, role: SUPERVISOR):
+        return workflow.publish(source_id, body.revision, role)
+
+    @app.middleware("http")
+    async def prevent_api_caching(request, call_next):
+        response = await call_next(request)
+        if request.url.path.startswith("/api/"):
+            response.headers["Cache-Control"] = "no-store"
+        return response
 
     if (DIST / "assets").is_dir():
         app.mount("/assets", StaticFiles(directory=DIST / "assets"), name="assets")

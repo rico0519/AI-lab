@@ -12,8 +12,8 @@ SIMPLIFIED = OpenCC("t2s")
 MODEL_LOCK = threading.RLock()
 TOKEN_PATTERN = re.compile(r"[a-z0-9]+(?:[.\-][a-z0-9]+)*|[\u3400-\u9fff]+")
 STOP = frozenset({
-    "请问", "想问", "我的", "老师", "助教", "同学", "哪里", "什么", "哪裡", "有没",
-    "可以", "需要", "时候", "怎么", "一下", "那个", "这里", "怎样", "一下", "的事",
+    "请问", "想问", "我的", "客服", "客户", "哪里", "什么", "有没",
+    "可以", "需要", "时候", "怎么", "一下", "那个", "这里", "怎样", "的事",
     "要怎", "要到", "在哪", "问一", "哪一", "吗", "呢", "的", "是", "要",
     "is", "it", "what", "where", "a", "the", "to", "do",
 })
@@ -122,7 +122,3 @@ def best_source(question, sources):
     if not candidates:
         return None
     return sources[max(candidates)[-1]]
-
-
-def match_parts(text, sources):
-    return [(part, best_source(part, sources)) for part in split_questions(text)]
