@@ -1,12 +1,11 @@
 .venv/
-.models/
-data/
-.env
 __pycache__/
 *.py[cod]
 .pytest_cache/
-frontend/node_modules/
-frontend/dist/
-frontend/*.tsbuildinfo
+data/
+.env
+web/node_modules/
+web/dist/
+web/*.tsbuildinfo
 ~$*.pptx
 .DS_Store

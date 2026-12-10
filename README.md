@@ -1,73 +1,60 @@
-# 回聲課堂 · ListenLab
+# Intra AI知識助理
 
-**可回溯原音的 AI 課堂複習平台。** 服務對象是每週用課堂錄音補筆記或複習、常要回頭找某段講解的學生。輸入術語或記得的例子，找到逐字稿片段，直接跳到對應時間。管理員可上傳、校稿、發布與下架錄音。
+Intra 是給學生、助教和授課老師使用的課程問答網站。學生用自然語言查公告。有資料時可看到公告原文和版本。找不到依據時，可把問題交給助教。老師確認並發布補充後，下次提問就能查到新公告。
 
-## 閱讀順序
+## 看專題的順序
 
-1. [期末報告 PPT](docs/期末專題報告-回聲課堂.pptx) — 按老師的六個問題編排。講者備註含 10 分鐘講稿、現場操作與對照方法。
-2. [架構與地端 AI 實作規格](docs/技術架構與地端交接.md) — 技術選型、資料流、API、資料表、測試與可直接貼給 Codex 或 Claude 的指令。
-3. [實測與試用紀錄](docs/實驗與試用.md) — 已完成的合成樣本測試、逐題結果、失敗與可重現的真人比較流程。
-4. [後端入口](listenlab/api.py) → [轉錄](listenlab/media.py) → [檢索](listenlab/search.py) → [前台](frontend/src/student.tsx) → [管理後台](frontend/src/admin.tsx)。
+1. [期末專題簡報](docs/Intra-AI知識助理-期末專題.pptx)　從學生查不到繳交位置的例子，看前台、後台和老師發布如何串接。簡報附有可編輯的流程圖和講者備忘稿。
+2. [下方的 DEMO 流程](#demo-流程)　操作兩個網頁入口，重現公告發布前後的差異。
+3. [技術架構與地端 AI 交接](docs/技術架構與地端交接.md)　查看檢索演算法、API、資料庫狀態以及部署限制。
 
-## 架構
+## 為什麼要做
 
-```text
-React / TypeScript  ── HTTP ── FastAPI ── SQLite / 本機音檔
-                                    │
-   管理員上傳 → 佇列 → FFmpeg → Whisper / ONNX → 時間戳逐字稿 → 待人工發布
-   學生提問   → 限定已發布錄音 → BM25 / 向量 / 混合排序 → 段落引用 → 音訊跳播
-                                    └─ 選用本機 Ollama 產生有引用的回答
-```
+有些課務問題查一次講義就夠，例如報告 10 分鐘是否包含示範。有些問題是公告本身缺項，例如老師的《期末專題報告說明》沒有寫 PPT 要交到哪裡。直接上傳同一份 PPT 給 ChatGPT 或 Claude，可以整理文件中的答案。對文件欠缺的規定，仍需要授課方確認，並把結果補到全班可以查到的地方。
 
-## 在本機跑起來
+Intra 把第二種問題轉成可管理的待答事項。助教可以整理一次，由老師確認版本，再提供後續提問引用。示範素材是依本課報告情境自行編寫的公告，附加的繳交位置僅供 DEMO。
 
-需要 **Python 3.12、Node.js 22.12+、FFmpeg**（包含 `libmp3lame`，可在 PATH 找到）與數 GB 可用空間。第一次安裝需連線下載套件及模型。預設為官方多語 Whisper small INT8，壓縮檔約 639 MB。課堂音訊、搜尋與校稿可在本機離線操作。
+## 在電腦上啟動
 
-### macOS / Linux
+需求為 Python 3.12、Node.js 22.12 以上與 npm。初次安裝會下載套件和中文向量模型，日常基本查詢在本機執行。
 
 ```bash
+git clone https://github.com/rico0519/AI-lab.git
+cd AI-lab
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
-python scripts/download_models.py
-python scripts/load_demo.py
-npm --prefix frontend ci
-npm --prefix frontend run build
-python -m uvicorn listenlab.api:app --host 127.0.0.1 --port 8765
+npm --prefix web ci
+npm --prefix web run build
+python -m uvicorn intra.api:app --host 127.0.0.1 --port 3000
 ```
 
-### Windows PowerShell
+Windows PowerShell 可用 `py -3.12 -m venv .venv` 和 `.\.venv\Scripts\python.exe` 執行 Python。套件安裝與啟動命令中的 `python` 皆可換成該路徑。
 
-```powershell
-py -3.12 -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe scripts/download_models.py
-.\.venv\Scripts\python.exe scripts/load_demo.py
-npm --prefix frontend ci
-npm --prefix frontend run build
-.\.venv\Scripts\python.exe -m uvicorn listenlab.api:app --host 127.0.0.1 --port 8765
-```
+| 入口 | 用途 |
+| --- | --- |
+| [學生前台](http://127.0.0.1:3000/) | 提問、查看引用來源、把查不到的問題送給助教 |
+| [教學後台](http://127.0.0.1:3000/admin) | 助教管理待答與草稿，老師審閱並發布 |
 
-瀏覽器開啟 `http://127.0.0.1:8765/`。點「Dropout 在預測時也要開嗎？」再點結果的時間，就會定位到第 06 週的原音。`/admin` 可上傳自己的授權音檔、選擇語言、校訂與發布。`/docs` 是 API 文件。開發時另起終端執行 `npm --prefix frontend run dev` 使用 Vite，FastAPI 仍使用 8765 埠。
+React 編譯後由同一個 FastAPI 程序提供網頁和 API。SQLite 放在伺服器的 `data/intra.sqlite3`。上台可在筆電跑本機伺服器，再用瀏覽器的兩個分頁呈現。使用 Codex Cloud 時，同一服務可監聽 `0.0.0.0:3000`，由環境設定開通 HTTP Preview 後，以介面提供的實際網址瀏覽。GitHub 提供程式和簡報下載。
 
-`scripts/load_demo.py` 匯入三份自編短講與已對齊的參考逐字稿，方便先看 UI 與重現檢索實驗。它們是合成音訊。要驗證真實 ASR 流程，請把 [示範音檔](demo/regularization.mp3) 透過管理後台當成一筆新錄音上傳。
+## DEMO 流程
 
-## 驗證
+1. 在學生前台一次輸入「10 分鐘報告有包含現場示範嗎？PPT 要上傳到哪裡？」第一題會顯示公告和版本，第二題顯示「未找到依據」。
+2. 按第二題下方的「送助教確認」。到教學後台選「以助教身分進入」，打開該待答問題。
+3. 新建草稿。公告標題填「期末專題繳交方式」，適用問題使用預填內容，來源名稱填「示範課程公告 §4 繳交方式」，搜尋詞填「上傳、繳交、PPT上傳」，正式公告內容填「請到課程平台 → 作業 → 期末專題，上傳 PDF 或 PPTX。」。
+4. 儲存草稿後回到學生前台重問，第二題仍未找到依據。後台「切換身分」，以老師身分預覽「現在」與「發布後」，審核後按「發布正式公告」及「確認發布」。
+5. 回前台重問同一題，會顯示新公告與 v1，點引用可讀公告全文。後台原待答可在已處理清單查到。
 
-安裝測試工具後可重現 API 測試與受控檢索實驗。
+若要在現場重新跑一輪，可用新的資料目錄啟動。例如 macOS 或 Linux 上使用 `INTRA_DATA=./data/rehearsal-2 python -m uvicorn intra.api:app --port 3000`。已有的資料庫可以保留。可用「現場示範可以用手機嗎？」重現關鍵詞誤命中，系統找到時間公告，該公告未提供手機規定。
+
+## 模型與資料
+
+原型以 BM25、300 維中文詞向量和 RRF 找課程公告，預設回傳可核對的公告摘錄。設定 `INTRA_OLLAMA_MODEL` 可以接上自行運行的 Ollama，讓檢索到的公告成為 LLM 輸入。模型資源需求、查詢限制及切換方式見技術文件。
+
+DEMO 的管理員可直接切換助教與老師，適合本機或私人預覽的自編資料。接入真實課程前需關閉 DEMO，加入課程登入與角色管理，並使用實際課務公告。
 
 ```bash
 python -m pip install -r requirements-dev.txt
 python -m unittest discover -s tests -v
-LISTENLAB_TEST_ASR=1 python -m unittest discover -s tests -v
-python scripts/benchmark.py
 ```
-
-PowerShell 使用 `$env:LISTENLAB_TEST_ASR = "1"` 啟用 Whisper 整合測試。官方 Whisper 模型是額外下載資產，預設測試會跳過該項。完整測試的前提為模型、FFmpeg 與示範音檔可用。
-
-## 本機回答與資料
-
-- 預設顯示原文片段。若已裝 [Ollama](https://ollama.com/)，先在本機啟動服務並下載支援繁體中文的模型，例如 `ollama pull qwen2.5:3b`。啟動 FastAPI 前設定 `LISTENLAB_OLLAMA_MODEL=qwen2.5:3b`，學生頁就會顯示回答選項。這個流程選配。
-- 請在本機單一程序啟動 FastAPI。開發版的管理金鑰可透過 `LISTENLAB_ADMIN_KEY` 設定。沒有金鑰時，後台僅接受本機連線。
-- `data/` 是私人工作資料，`.models/` 是模型，均排除於 Git。課堂實際錄音需取得使用與分享同意。需要給多位同學長期使用時，先加上帳號、課程權限和保存期限。
-- [Sherpa-ONNX 模型資源](https://github.com/k2-fsa/sherpa-onnx/releases) · [spaCy 中文模型](https://spacy.io/models/zh) · [MeloTTS](https://github.com/myshell-ai/MeloTTS)
