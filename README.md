@@ -5,7 +5,7 @@
 ## 閱讀順序
 
 1. [期末專題簡報](docs/Intra-企業知識助理-期末專題.pptx)　看客服使用情境、前後台與 RAG 資料流、驗證與落地。第 14 頁是單一課程的延伸應用。
-2. [Colab DEMO](docs/Intra-企業知識助理-DEMO.ipynb)　下載這一個檔案，上傳到 Colab，選擇「執行階段 → 全部執行」。最後一格會啟動網頁並顯示入口。筆記本含預編譯的 React 網頁及 Python API。
+2. [Colab DEMO](docs/Intra-企業知識助理-DEMO.ipynb)　下載筆記本，上傳到 Colab 並選「執行階段 → 全部執行」。第 3 格顯示網頁。瀏覽器無法顯示預覽時，第 4 格可直接操作同一個後端。瀏覽器版本的客服查詢、權限和發布流程都能在這裡示範。
 3. [技術架構與地端 AI 交接](docs/技術架構與地端交接.md)　看 API、權限和版本設計，以及可交給地端 AI 的延續開發說明。
 
 ## 現場怎麼操作
@@ -22,7 +22,7 @@
 
 ### Linux 離線 DEMO
 
-從 [GitHub 下載 Linux 離線包](https://github.com/rico0519/AI-lab/releases/download/linux-demo-v1/Intra-Linux-x86_64-v1.tar.gz)。在新的 Linux x86_64 電腦上解壓縮，進入 `Intra-Linux-x86_64` 後執行 `./start.sh --open`。壓縮檔含 Python、套件、中文檢索模型和編譯後的網頁。服務就緒後會嘗試開啟本機瀏覽器，前後台網址也會印在終端機。
+從 [GitHub 下載 Linux 離線包](https://codeload.github.com/rico0519/AI-lab/tar.gz/refs/tags/linux-offline-v1)。在新的 Linux x86_64 電腦上解壓縮，進入 `AI-lab-linux-offline-v1` 後執行 `./start.sh --open`。壓縮檔含 Python、套件、中文檢索模型和編譯後的網頁。服務就緒後會嘗試開啟本機瀏覽器，前後台網址也會印在終端機。
 
 按 Ctrl+C 結束。已完成一輪示範時，可執行 `./start.sh --open --fresh` 建立一份從初始狀態開始的自編資料庫。預設使用本機 3000 埠，有其他程式使用時會另外選一個本機埠並印出網址。
 
@@ -52,7 +52,9 @@ npm --prefix web run build
 python -m uvicorn intra.api:app --host 127.0.0.1 --port 3000
 ```
 
-macOS 和 Linux 可用 `INTRA_DATA=./data/rehearsal-2 python -m uvicorn intra.api:app --port 3000` 測試新資料庫。Windows 可用 `py -3.12 -m venv .venv`，並以 `.\.venv\Scripts\python.exe` 取代各行的 `python`。Colab 筆記本由 `python scripts/build_colab.py` 封裝已建置的網頁。
+macOS 和 Linux 可用 `INTRA_DATA=./data/rehearsal-2 python -m uvicorn intra.api:app --port 3000` 測試新資料庫。Windows 可用 `py -3.12 -m venv .venv`，並以 `.\.venv\Scripts\python.exe` 取代各行的 `python`。
+
+Colab 筆記本由 `python scripts/build_colab.py` 使用 `uv` 封裝已建置的網頁及 Linux x86_64 的 Python 3.10～3.14 所需網頁套件。執行時直接使用內附套件及 BM25 文字檢索。Linux 離線包另包含中文向量模型。
 
 ### 驗證現況
 

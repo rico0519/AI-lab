@@ -5,7 +5,6 @@ import unicodedata
 from collections import Counter
 from functools import lru_cache
 
-import numpy as np
 from opencc import OpenCC
 
 SIMPLIFIED = OpenCC("t2s")
@@ -56,6 +55,8 @@ def embed(text):
         nlp = model()
         if nlp is None:
             return None
+        import numpy as np
+
         doc = nlp.make_doc(normalize(text))
         units = [
             word.vector / word.vector_norm
@@ -105,7 +106,7 @@ def best_source(question, sources):
     lexical = bm25(query_terms, text)
     vector = embed(question)
     dense = [
-        float(np.dot(vector, source["vector"]))
+        math.fsum(a * b for a, b in zip(vector, source["vector"], strict=True))
         if vector and source["vector"] and len(vector) == len(source["vector"]) else 0.0
         for source in sources
     ]
